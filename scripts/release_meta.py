@@ -75,7 +75,16 @@ ANDROID_MATRIX = {
 
 
 def read_source_version(platform):
-    """没打 tag 时用各自源码里的版本号（发版时一律以 tag 为准）。"""
+    """没打 tag 时用源码里的版本号（发版时一律以 tag 为准）。
+
+    Linux / macOS 源码里的版本号长期落后于 Windows（1.1.36 / 1.1.37），
+    预构建时统一以 Windows 的 ModBase.vb 为唯一真源，保证四个平台同一提交版本号一致。
+    """
+    if platform in ("linux", "macos"):
+        win_version = read_source_version("windows")
+        if win_version:
+            return win_version
+
     if platform == "windows":
         path = os.path.join(ROOT, "TYW Launcher", "Modules", "Base", "ModBase.vb")
         pattern = r'VersionBaseName\s+As\s+String\s*=\s*"([0-9]+(?:\.[0-9]+)+)"'

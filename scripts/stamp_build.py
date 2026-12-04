@@ -36,6 +36,9 @@ WINDOWS_CONST = re.compile(
     r'(Public\s+Const\s+VersionBaseName\s+As\s+String\s*=\s*")[0-9]+(?:\.[0-9]+)+(")'
 )
 
+# 源码里第一个形如 1.1.38 / 1.1.36-snapshot 的版本字符串
+BASE_VERSION = re.compile(r'"([0-9]+(?:\.[0-9]+)+)(?:-[a-z]+)?"')
+
 # Avalonia 版是一个只读属性，里面按通道返回三个字符串；整块替换成同一个预构建版本名
 AVALONIA_PROP = re.compile(
     r"(Public\s+ReadOnly\s+Property\s+VersionBaseName\s+As\s+String.*?End\s+Property)",
@@ -54,6 +57,19 @@ def read(path):
 def write(path, text, bom):
     with open(path, "w", encoding="utf-8-sig" if bom else "utf-8", newline="") as fh:
         fh.write(text)
+
+
+def read_base_version():
+    """基础版本号：优先 Windows 的 ModBase.vb（唯一真源），读不到再退回各平台源码。"""
+    for platform in ["windows", "linux", "macos"]:
+        path = VERSION_FILES.get(platform)
+        if not path or not os.path.exists(path):
+            continue
+        text, _ = read(path)
+        m = BASE_VERSION.search(text)
+        if m:
+            return m.group(1)
+    return ""
 
 
 def stamp_windows(version):
@@ -103,16 +119,14 @@ def main(argv):
         print("::notice::android version = %s-build%s" % (base, build))
         return 0
 
-    # 基础版本：CI 里由 release_meta 读好传进来；本地手跑时从源码读
+    # 基础版本：四平台统一用 Windows 的 ModBase.vb 作唯一真源（Linux/macOS 源码里的
+    # 版本号长期落后），保证同一提交的预构建版本名一致
     base = args.base.strip()
     if not base:
-        path = VERSION_FILES[args.platform]
-        text = read(path)
-        m = re.search(r'"([0-9]+(?:\.[0-9]+)+)(?:-[a-z]+)?"', text)
-        if not m:
+        base = read_base_version()
+        if not base:
             print("::error::读不到基础版本号，请用 --base 指定")
             return 2
-        base = m.group(1)
 
     version = "%s-build%s" % (base, build)
     if args.platform == "windows":
