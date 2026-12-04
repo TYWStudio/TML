@@ -78,7 +78,7 @@ jobs:
         if: needs.plan.outputs.preview == 'true'
         env:
           PYTHONIOENCODING: utf-8
-        run: python3 scripts/stamp_build.py --platform macos --build ${{ github.run_number }}
+        run: python3 scripts/stamp_build.py --platform macos --build ${{ github.sha }}
 
       - name: Publish channels
         working-directory: TYWLauncher-macOS

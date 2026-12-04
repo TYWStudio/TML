@@ -149,14 +149,17 @@ def main(argv):
     is_tag = bool(tag_name)
     event = (os.environ.get("GITHUB_EVENT_NAME") or "").strip()
     run_number = (os.environ.get("GITHUB_RUN_NUMBER") or "").strip()
+    # 预构建编号用提交短哈希：四个平台的 workflow 各自独立计 run_number，
+    # 用 run_number 会出现同一提交 Windows 是 build146、Linux 是 build103 的怪现象。
+    short_sha = (os.environ.get("GITHUB_SHA") or "").strip()[:7]
 
     source_version = read_source_version(platform)
     tag_version, tag_preview = parse_tag(tag_name) if is_tag else ("", False)
 
     # 预构建：push main 触发的普通构建。它不发正式版本、不占版本号，
-    # 版本号后面挂 -build<run_number>，只作为「预构建版本」发到 GitHub 的 snapshot 预发布。
+    # 版本号后面挂 -build<提交短哈希>，只作为「预构建版本」发到 GitHub 的 snapshot 预发布。
     # workflow_dispatch / PR 仍然只编译，不发布任何东西。
-    preview = (not is_tag) and event == "push" and run_number.isdigit()
+    preview = (not is_tag) and event == "push" and (bool(short_sha) or run_number.isdigit())
 
     if is_tag:
         # 发布：tag 决定通道，只构建该通道
@@ -168,7 +171,7 @@ def main(argv):
         prerelease = tag_preview
     elif preview:
         # 预构建：只编译快照通道，产物发 GitHub 预发布，不推下载站
-        version = "%s-build%s" % (source_version, run_number)
+        version = "%s-build%s" % (source_version, short_sha or run_number)
         channel = "snapshot"
         publish = False
         prerelease = True

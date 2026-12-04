@@ -93,9 +93,11 @@ def belongs(platform, name):
     if platform == "windows":
         return n.endswith(".exe")
     if platform == "linux":
-        # 五种包的前缀各不相同：TYWLauncher-1.1.38.build120-linux-x64.tar.gz、
-        # TYWLauncher_1.1.38.build120_amd64.deb、TYW_Launcher-…-x86_64.AppImage 等
-        return (n.startswith("tywlauncher") or n.startswith("tyw-launcher")
+        # 五种包的前缀各不相同：TYWLauncher-linux-x64-snapshot.tar.gz、
+        # tyw-launcher_1.1.38.build146_amd64.deb、TYW_Launcher-…-x86_64.AppImage 等。
+        # 只认这些前缀，不能写成 tywlauncher 泛匹配——那会把 Android 的
+        # TYWLauncher-android-*.apk 和 macOS 的 TYWLauncher-macos-* 一起删掉。
+        return (n.startswith("tywlauncher-linux") or n.startswith("tyw-launcher")
                 or n.startswith("tyw_launcher") or "sha256sums-linux" in n)
     if platform == "macos":
         return n.startswith("tywlauncher-macos") or "sha256sums-macos" in n

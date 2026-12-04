@@ -108,8 +108,11 @@ def main(argv):
     args = ap.parse_args(argv)
 
     build = str(args.build).strip()
-    if not build.isdigit():
-        print("::error::--build 必须是数字，收到 %r" % build)
+    # CI 传的是完整 commit sha（四平台统一），这里取前 7 位当 build 编号
+    if re.fullmatch(r"[0-9a-fA-F]{40}", build):
+        build = build[:7]
+    if not re.fullmatch(r"[0-9A-Za-z._-]{1,20}", build):
+        print("::error::--build 只能是数字或十六进制编号，收到 %r" % build)
         return 2
 
     if args.platform == "android":

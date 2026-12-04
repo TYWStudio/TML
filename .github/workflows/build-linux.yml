@@ -95,7 +95,7 @@ jobs:
         if: needs.plan.outputs.preview == 'true'
         env:
           PYTHONIOENCODING: utf-8
-        run: python3 scripts/stamp_build.py --platform linux --build ${{ github.run_number }}
+        run: python3 scripts/stamp_build.py --platform linux --build ${{ github.sha }}
 
       # 公开仓库只出正式版 + 快照版；内测版（Beta）只在本地用 build.py 构建
       - name: Publish channels

@@ -77,7 +77,7 @@ jobs:
         if: needs.plan.outputs.preview == 'true'
         env:
           PYTHONIOENCODING: utf-8
-        run: python scripts/stamp_build.py --platform windows --build ${{ github.run_number }}
+        run: python scripts/stamp_build.py --platform windows --build ${{ github.sha }}
 
       # 只编客户端工程：解决方案里还挂着 Avalonia 的 Linux/macOS 工程，这里不需要
       - name: Build ${{ matrix.configuration }}
