@@ -8,7 +8,9 @@
     v1.1.39-snapshot              快照版 -> 只构建 Snapshot 通道，发布为 pre-release
     v1.1.39-beta / -preview / -rc / -alpha / -dev / -nightly
                                   同样算快照版（都是预览性质）
-    push main / workflow_dispatch 只构建（两个通道都编译），不上传 artifact、不发布
+    push main                     预构建：只编译 Snapshot 通道，版本号加 -build<run_number>，
+                                  产物发到 GitHub 的 snapshot 预发布（pre-release），不推下载站
+    workflow_dispatch / PR        只构建（不上传、不发布）
 
 手动触发时可以用 channel 输入（auto / release / snapshot / both）指定只构建哪个通道，
 但手动触发没有 tag，所以永远只构建、不发布。
@@ -20,8 +22,9 @@
 
 输出到 $GITHUB_OUTPUT（也在 stdout 打一份摘要）：
 
-    publish     true / false
-    version     x.y.z，tag 优先，且已经去掉 -snapshot 之类的后缀
+    publish     true / false（是否发 GitHub Release 并推下载站，只有 tag 为 true）
+    preview     true / false（是否作为「预构建版本」发到 GitHub 的 snapshot 预发布）
+    version     x.y.z；预构建为 x.y.z-build<run_number>，tag 优先且去掉 -snapshot 之类的后缀
     channel     release / snapshot / both
     channels    空格分隔的构建通道名：Release、Snapshot、Release Snapshot
     prerelease  true / false（发布时是否标记为 pre-release）
@@ -135,9 +138,16 @@ def main(argv):
     ref = os.environ.get("GITHUB_REF", "")
     tag_name = os.environ.get("GITHUB_REF_NAME", "") if ref.startswith("refs/tags/") else ""
     is_tag = bool(tag_name)
+    event = (os.environ.get("GITHUB_EVENT_NAME") or "").strip()
+    run_number = (os.environ.get("GITHUB_RUN_NUMBER") or "").strip()
 
     source_version = read_source_version(platform)
     tag_version, tag_preview = parse_tag(tag_name) if is_tag else ("", False)
+
+    # 预构建：push main 触发的普通构建。它不发正式版本、不占版本号，
+    # 版本号后面挂 -build<run_number>，只作为「预构建版本」发到 GitHub 的 snapshot 预发布。
+    # workflow_dispatch / PR 仍然只编译，不发布任何东西。
+    preview = (not is_tag) and event == "push" and run_number.isdigit()
 
     if is_tag:
         # 发布：tag 决定通道，只构建该通道
@@ -147,6 +157,12 @@ def main(argv):
         channel = "snapshot" if tag_preview else "release"
         publish = True
         prerelease = tag_preview
+    elif preview:
+        # 预构建：只编译快照通道，产物发 GitHub 预发布，不推下载站
+        version = "%s-build%s" % (source_version, run_number)
+        channel = "snapshot"
+        publish = False
+        prerelease = True
     else:
         # 只构建：不产出 artifact、不发布
         version = source_version
@@ -169,6 +185,7 @@ def main(argv):
 
     out = {
         "publish": "true" if publish else "false",
+        "preview": "true" if preview else "false",
         "version": version,
         "channel": channel,
         "channels": channels,
@@ -178,9 +195,9 @@ def main(argv):
     }
 
     print("平台 %s｜触发 %s" % (platform, tag_name or ref or "手动"))
-    print("版本 %s｜通道 %s｜发布 %s｜pre-release %s"
+    print("版本 %s｜通道 %s｜发布 %s｜预构建 %s｜pre-release %s"
           % (version or "(未读到)", channels, "是" if publish else "否（只构建）",
-             "是" if prerelease else "否"))
+             "是" if preview else "否", "是" if prerelease else "否"))
     if matrix:
         print("矩阵 %s" % out["matrix"])
 

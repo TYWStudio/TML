@@ -19,6 +19,26 @@ Public Module ModBase
 
     '版本信息
     Public Const VersionDisplay As String = BuildTypeDisplay & " " & VersionBaseName
+
+    ''' <summary>
+    ''' 是否是 GitHub Actions 的预构建版本（版本名形如 1.1.38-build120）。
+    ''' 预构建不占用正式版本号，只出现在 GitHub 的 snapshot 预发布里。
+    ''' </summary>
+    Public ReadOnly Property IsPreBuild As Boolean
+        Get
+            '注意：.NET Framework 4.8 的 String.Contains 没有 StringComparison 重载
+            Return VersionBaseName.IndexOf("-build", StringComparison.OrdinalIgnoreCase) >= 0
+        End Get
+    End Property
+
+    ''' <summary>预构建编号（版本名里 -build 后面的数字）；不是预构建时为空。</summary>
+    Public ReadOnly Property PreBuildId As String
+        Get
+            Dim Index As Integer = VersionBaseName.LastIndexOf("-build", StringComparison.OrdinalIgnoreCase)
+            If Index < 0 Then Return ""
+            Return VersionBaseName.Substring(Index + "-build".Length)
+        End Get
+    End Property
 #If BETA Then
     Public Const BuildTypeDisplay As String = "内测版"
     Public Const BuildType As BuildTypes = BuildTypes.Beta

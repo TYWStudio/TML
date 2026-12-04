@@ -202,6 +202,8 @@ RetryCacheCheck:
             Logger.Info($"第一阶段加载用时：{GetTimeMs() - ApplicationStartTick} ms")
             ApplicationStartTick = GetTimeMs()
             AniControlEnabled += 1
+            '预构建版本（GitHub Actions 自动构建）首次运行说明，每个 build 只弹一次
+            ShowPreBuildNoticeOnce()
         Catch ex As Exception
             Dim FilePath As String = Nothing
             Try

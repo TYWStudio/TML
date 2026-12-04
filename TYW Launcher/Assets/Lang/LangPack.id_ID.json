@@ -4148,8 +4148,8 @@
  "确定要下载 GDK 版吗？": "Tetap unduh versi GDK?",
  "下载 GDK 版": "Unduh Versi GDK",
  "继续下载": "Lanjutkan",
-   "拓展": "Ekstensi",
-"拓展管理": "Manajemen Ekstensi",
+ "拓展": "Ekstensi",
+ "拓展管理": "Manajemen Ekstensi",
  "拓展默认全部禁用。导入 .tmlext（Python / Node.js / C / Rust / Go）或 .jar（Java）扩展包后，需查看并确认其申请的权限，才会以独立子进程运行。扩展仅能使用经过审核的白名单能力，无法访问文件、网络、账号或启动器内部数据。": "Semua ekstensi dinonaktifkan secara default. Impor paket .tmlext (Python / Node.js / C / Rust / Go) atau .jar (Java), tinjau izin yang diminta, baru setelah itu ekstensi dijalankan di subproses terpisah. Ekstensi hanya bisa memakai daftar putih kemampuan yang sudah diaudit: tidak ada akses ke berkas, jaringan, akun, maupun data internal launcher.",
  "也可以直接把拓展包拖进窗口": "Atau langsung seret berkas ekstensi ke jendela ini",
  "松开鼠标，导入拓展": "Lepaskan untuk memasang ekstensi",
@@ -4163,5 +4163,12 @@
  "Rust 模板": "Templat Rust",
  "Go 模板": "Templat Go",
  "原生语言（C / Rust / Go）的扩展会被直接当作可执行文件拉起，不套解释器；Python 与 Node.js 需要本机已安装对应运行环境，启动器不会自动下载任何运行时。": "Ekstensi bahasa native (C / Rust / Go) dijalankan langsung sebagai berkas executable tanpa interpreter; Python dan Node.js memerlukan runtime yang sudah terpasang di mesin ini — launcher tidak pernah mengunduh runtime.",
- "暂无已安装的扩展。点击「导入拓展」选择 .tmlext 或 .jar 文件。": "Belum ada ekstensi terpasang. Klik Impor untuk memilih berkas .tmlext atau .jar."
+ "暂无已安装的扩展。点击「导入拓展」选择 .tmlext 或 .jar 文件。": "Belum ada ekstensi terpasang. Klik Impor untuk memilih berkas .tmlext atau .jar.",
+ "预构建版本": "Build pra-rilis",
+ "这是 TYW Launcher 的预构建版本（build %BUILD%）。": "Ini adalah build pra-rilis TYW Launcher (build %BUILD%).",
+ "它由 GitHub Actions 在每次提交后自动构建，用于测试最新改动，可能不稳定，也可能在下一次构建时被直接替换。": "Build ini dibuat otomatis oleh GitHub Actions setelah setiap commit untuk menguji perubahan terbaru. Build ini mungkin tidak stabil dan dapat diganti oleh build berikutnya kapan saja.",
+ "预构建不占用正式版本号，检查更新不会把它当成正式版。": "Build pra-rilis tidak memakai nomor versi rilis, dan pemeriksa pembaruan tidak menganggapnya sebagai rilis.",
+ "只想正常使用，请到 GitHub Releases 下载正式版或快照版。": "Jika Anda hanya ingin memakai launcher seperti biasa, unduh build rilis atau snapshot dari GitHub Releases.",
+ "反馈问题时请附上这个版本号。": "Sertakan nomor versi ini saat melaporkan masalah.",
+ "本提示每个预构建版本只显示一次。": "Pemberitahuan ini hanya ditampilkan sekali untuk setiap build pra-rilis."
 }

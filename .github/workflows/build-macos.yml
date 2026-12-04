@@ -20,11 +20,16 @@ permissions:
   contents: write
 
 jobs:
-  # 发布裁决：只有打 v* tag 才产出并发布产物，tag 带 -snapshot/-beta 等后缀就出快照版
+  # 发布裁决：
+  #   v* tag     正式发布：构建对应通道，推下载站 + 发 GitHub Release
+  #   push main  预构建：只编译 Snapshot，版本号加 -build<run_number>，
+  #              产物只发 GitHub 的 snapshot 预发布，不推下载站
+  #   手动触发   只编译
   plan:
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.meta.outputs.publish }}
+      preview: ${{ steps.meta.outputs.preview }}
       version: ${{ steps.meta.outputs.version }}
       channel: ${{ steps.meta.outputs.channel }}
       channels: ${{ steps.meta.outputs.channels }}
@@ -68,11 +73,22 @@ jobs:
         continue-on-error: true
         run: python3 -m pip install --quiet --break-system-packages pillow || true
 
+      # 预构建：把版本名改成 1.1.38-build<run_number>，只在本次 CI 的工作区里改，不提交
+      - name: Stamp pre-build version
+        if: needs.plan.outputs.preview == 'true'
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python3 scripts/stamp_build.py --platform macos --build ${{ github.run_number }}
+
       - name: Publish channels
         working-directory: TYWLauncher-macOS
         env:
           PYTHON: python3
-        run: bash ./packaging/build-macos.sh "$VERSION" ${{ matrix.arch }}
+        run: |
+          # 预构建版本名带 -build<N>，但 plist 的 CFBundleShortVersionString 只接受
+          # 点分数字，所以打包用基础版本；客户端里显示的版本名仍带 -build
+          VER="${VERSION%%-build*}"
+          bash ./packaging/build-macos.sh "$VER" ${{ matrix.arch }}
 
       - name: Verify bundle
         working-directory: TYWLauncher-macOS
@@ -113,7 +129,7 @@ jobs:
           test "$n" -eq "$want"
 
       - name: Upload artifact
-        if: needs.plan.outputs.publish == 'true'
+        if: needs.plan.outputs.publish == 'true' || needs.plan.outputs.preview == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: TYWLauncher-macos-${{ matrix.arch }}
@@ -135,21 +151,35 @@ jobs:
           python3 scripts/upload_build.py --platform macos --root TYWLauncher-macOS/dist \
             --version "${{ needs.plan.outputs.version }}" --notes "GitHub Actions · macos-${{ matrix.arch }}"
 
-  # 两个架构都构建完再统一发 Release：多个 job 同时创建同一个 Release 会互相打架
+  # 两个架构都构建完再统一发：tag 发正式 Release，push main 更新 snapshot 预发布
   release:
     needs: [plan, build]
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.publish == 'true' || needs.plan.outputs.preview == 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: assets
           merge-multiple: true
 
-      - name: Publish to Release
+      - name: Publish to Release (tag)
+        if: needs.plan.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: assets/*
           generate_release_notes: true
           prerelease: ${{ needs.plan.outputs.prerelease == 'true' }}
           name: ${{ needs.plan.outputs.tag }}（${{ needs.plan.outputs.channel == 'snapshot' && '快照版' || '正式版' }}）
+
+      # 预构建只发 GitHub 的 snapshot 预发布，不碰下载站
+      - name: Publish pre-build to snapshot release
+        if: needs.plan.outputs.preview == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          python3 scripts/publish_preview.py --platform macos --dir assets \
+            --version "${{ needs.plan.outputs.version }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.tyw.launcher.BuildConfig
 import cn.tyw.launcher.core.*
 
 /** 主界面之外的整页视图：触控布局编辑器、Java 管理。 */
@@ -44,6 +45,29 @@ fun TywApp() {
 
     // 启动时拉取公告与通道配置（没网就走离线，不弹错误）
     LaunchedEffect(Unit) { Server.refresh() }
+
+    // 预构建版本（GitHub Actions 自动构建）首次运行说明：每个 build 只弹一次
+    var preBuildId by remember { mutableStateOf(preBuildIdOnce()) }
+    if (preBuildId != null) {
+        AlertDialog(
+            onDismissRequest = { preBuildId = null },
+            confirmButton = {
+                TextButton(onClick = { preBuildId = null }) { Text("我知道了") }
+            },
+            title = { Text("预构建版本") },
+            text = {
+                Text(
+                    "这是 TYW Launcher 的预构建版本（build $preBuildId）。\n\n" +
+                        "它由 GitHub Actions 在每次提交后自动构建，用于测试最新改动，" +
+                        "可能不稳定，也可能在下一次构建时被直接替换。\n\n" +
+                        "· 预构建不占用正式版本号，检查更新不会把它当成正式版。\n" +
+                        "· 只想正常使用，请到 GitHub Releases 下载正式版或快照版。\n" +
+                        "· 反馈问题时请附上这个版本号。\n\n" +
+                        "本提示每个预构建版本只显示一次。"
+                )
+            }
+        )
+    }
 
     CompositionLocalProvider(LocalPalette provides palette) {
         Box(
@@ -178,4 +202,18 @@ private fun NoticeDialog() {
             }) { Text("我知道了") }
         }
     )
+}
+
+/**
+ * 预构建版本编号（VERSION_NAME_CN 里 -build 后面的数字）。
+ * 只有 GitHub Actions 的预构建版本才有；不是预构建、或者这个 build 已经提示过，返回 null。
+ * 返回编号时会顺手记下已经提示过，保证每个 build 只弹一次。
+ */
+private fun preBuildIdOnce(): String? {
+    val version = BuildConfig.VERSION_NAME_CN
+    val idx = version.indexOf("-build", ignoreCase = true)
+    if (idx < 0) return null
+    if (Settings.getString("PreBuildNoticeShown") == version) return null
+    Settings.setString("PreBuildNoticeShown", version)
+    return version.substring(idx + "-build".length).substringBefore("-")
 }

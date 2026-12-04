@@ -20,13 +20,16 @@ permissions:
   contents: write
 
 jobs:
-  # 发布裁决：只有打 v* tag（发布新版本）才产出并发布产物；
-  # tag 带 -snapshot / -beta / -preview 等后缀就出快照版，否则出正式版。
-  # 平时 push main 只编译两个通道做验证，不上传 artifact、不发布。
+  # 发布裁决：
+  #   v* tag          正式发布：构建对应通道，推下载站 + 发 GitHub Release
+  #   push main       预构建：只编译 Snapshot，版本号加 -build<run_number>，
+  #                   产物只发 GitHub 的 snapshot 预发布，不推下载站
+  #   workflow_dispatch / PR  只编译，不发布任何东西
   plan:
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.meta.outputs.publish }}
+      preview: ${{ steps.meta.outputs.preview }}
       version: ${{ steps.meta.outputs.version }}
       channel: ${{ steps.meta.outputs.channel }}
       channels: ${{ steps.meta.outputs.channels }}
@@ -69,6 +72,13 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python scripts/inject_secrets.py apply
 
+      # 预构建：把版本名改成 1.1.38-build<run_number>，只在本次 CI 的工作区里改，不提交
+      - name: Stamp pre-build version
+        if: needs.plan.outputs.preview == 'true'
+        env:
+          PYTHONIOENCODING: utf-8
+        run: python scripts/stamp_build.py --platform windows --build ${{ github.run_number }}
+
       # 只编客户端工程：解决方案里还挂着 Avalonia 的 Linux/macOS 工程，这里不需要
       - name: Build ${{ matrix.configuration }}
         run: msbuild "TYW Launcher\TYW Launcher.vbproj" /restore /t:Build /p:Configuration=${{ matrix.configuration }} /m /nologo /v:m
@@ -86,7 +96,7 @@ jobs:
           Get-ChildItem dist | Format-Table Name,Length | Out-String
 
       - name: Upload artifact
-        if: needs.plan.outputs.publish == 'true'
+        if: needs.plan.outputs.publish == 'true' || needs.plan.outputs.preview == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -106,21 +116,35 @@ jobs:
           python scripts/upload_build.py --platform windows --root dist \
             --version "${{ needs.plan.outputs.version }}" --notes "GitHub Actions · ${{ matrix.configuration }}"
 
-  # 汇总产物后统一发 Release，避免多个 job 抢同一个 Release
+  # 汇总产物后统一发：tag 发正式 Release，push main 更新 snapshot 预发布
   release:
     needs: [plan, build]
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.publish == 'true' || needs.plan.outputs.preview == 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: assets
           merge-multiple: true
 
-      - name: Publish to Release
+      - name: Publish to Release (tag)
+        if: needs.plan.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: assets/*
           generate_release_notes: true
           prerelease: ${{ needs.plan.outputs.prerelease == 'true' }}
           name: ${{ needs.plan.outputs.tag }}（${{ needs.plan.outputs.channel == 'snapshot' && '快照版' || '正式版' }}）
+
+      # 预构建只发 GitHub 的 snapshot 预发布，不碰下载站
+      - name: Publish pre-build to snapshot release
+        if: needs.plan.outputs.preview == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          python3 scripts/publish_preview.py --platform windows --dir assets \
+            --version "${{ needs.plan.outputs.version }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

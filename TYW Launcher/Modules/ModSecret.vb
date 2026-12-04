@@ -414,6 +414,32 @@ Friend Module ModSecret
     End Function
 
     ''' <summary>
+    ''' 预构建版本首次运行时弹一次说明：这是 GitHub Actions 的自动构建，不是正式版。
+    ''' 每个 build 只弹一次（按完整版本名记录在注册表）。
+    ''' </summary>
+    Friend Sub ShowPreBuildNoticeOnce()
+        If Not IsPreBuild Then Return
+        Try
+            Using Key As Microsoft.Win32.RegistryKey = Microsoft.Win32.Registry.CurrentUser.CreateSubKey("Software\" & RegFolder)
+                If TryCast(Key.GetValue("PreBuildNoticeShown"), String) = VersionBaseName Then Return
+                Key.SetValue("PreBuildNoticeShown", VersionBaseName, Microsoft.Win32.RegistryValueKind.String)
+            End Using
+        Catch ex As Exception
+            '记录失败不影响使用，最多多弹一次
+            Logger.Warn(ex, "记录预构建提示状态失败")
+        End Try
+
+        Dim Text As String =
+            ModLang.T("这是 TYW Launcher 的预构建版本（build %BUILD%）。").Replace("%BUILD%", PreBuildId) & vbCrLf & vbCrLf &
+            "它由 GitHub Actions 在每次提交后自动构建，用于测试最新改动，可能不稳定，也可能在下一次构建时被直接替换。" & vbCrLf & vbCrLf &
+            "· 预构建不占用正式版本号，检查更新不会把它当成正式版。" & vbCrLf &
+            "· 只想正常使用，请到 GitHub Releases 下载正式版或快照版。" & vbCrLf &
+            "· 反馈问题时请附上这个版本号。" & vbCrLf & vbCrLf &
+            "本提示每个预构建版本只显示一次。"
+        RunInUi(Sub() MyMsgBox(Text, "预构建版本", "我知道了", IsWarn:=True))
+    End Sub
+
+    ''' <summary>
     ''' 同一条服务端公告只自动弹出一次：把上次弹过的「通道 + 标题 + 正文」指纹记到注册表，
     ''' 内容没变就不再弹；服务端改了公告（内容变化）才会再弹一次。
     ''' 用注册表而不是临时目录，避免 TEMP 被清理后又弹一遍。

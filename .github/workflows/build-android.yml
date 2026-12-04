@@ -21,11 +21,16 @@ permissions:
   contents: write
 
 jobs:
-  # 发布裁决：只有打 v* tag 才产出并发布产物，tag 带 -snapshot/-beta 等后缀就出快照版
+  # 发布裁决：
+  #   v* tag     正式发布：构建对应通道，推下载站 + 发 GitHub Release
+  #   push main  预构建：只编译 Snapshot，版本号加 -build<run_number>，
+  #              产物只发 GitHub 的 snapshot 预发布，不推下载站
+  #   PR / 手动   只编译
   plan:
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.meta.outputs.publish }}
+      preview: ${{ steps.meta.outputs.preview }}
       version: ${{ steps.meta.outputs.version }}
       channel: ${{ steps.meta.outputs.channel }}
       channels: ${{ steps.meta.outputs.channels }}
@@ -107,7 +112,7 @@ jobs:
           cd dist && sha256sum "${{ matrix.output }}" > "${{ matrix.output }}.sha256"
 
       - name: Upload artifact
-        if: needs.plan.outputs.publish == 'true'
+        if: needs.plan.outputs.publish == 'true' || needs.plan.outputs.preview == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.output }}
@@ -125,20 +130,35 @@ jobs:
           python3 scripts/upload_build.py --platform android --root dist \
             --version "${{ needs.plan.outputs.version }}" --notes "GitHub Actions · android-${{ matrix.channel }}"
 
+  # 汇总产物后统一发：tag 发正式 Release，push main 更新 snapshot 预发布
   release:
     needs: [plan, build]
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.publish == 'true' || needs.plan.outputs.preview == 'true'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: assets
           merge-multiple: true
 
-      - name: Publish APKs to Release
+      - name: Publish APKs to Release (tag)
+        if: needs.plan.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
           files: assets/*
           fail_on_unmatched_files: false
           prerelease: ${{ needs.plan.outputs.prerelease == 'true' }}
           name: ${{ needs.plan.outputs.tag }}（${{ needs.plan.outputs.channel == 'snapshot' && '快照版' || '正式版' }}）
+
+      # 预构建只发 GitHub 的 snapshot 预发布，不碰下载站
+      - name: Publish pre-build to snapshot release
+        if: needs.plan.outputs.preview == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PYTHONIOENCODING: utf-8
+        run: |
+          python3 scripts/publish_preview.py --platform android --dir assets \
+            --version "${{ needs.plan.outputs.version }}" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
