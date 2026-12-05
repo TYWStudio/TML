@@ -34,6 +34,7 @@ jobs:
       channel: ${{ steps.meta.outputs.channel }}
       channels: ${{ steps.meta.outputs.channels }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
+      artifact_suffix: ${{ steps.meta.outputs.artifact_suffix }}
       matrix: ${{ steps.meta.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
@@ -99,7 +100,7 @@ jobs:
         if: needs.plan.outputs.publish == 'true' || needs.plan.outputs.preview == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
+          name: ${{ matrix.artifact }}${{ needs.plan.outputs.artifact_suffix }}
           path: dist/*
           if-no-files-found: error
 

@@ -29,6 +29,7 @@
     channels    空格分隔的构建通道名：Release、Snapshot、Release Snapshot
     prerelease  true / false（发布时是否标记为 pre-release）
     tag         触发用的 tag 名（不是 tag 时为空）
+    artifact_suffix  artifact 名字后缀：预构建为 -x.y.z-build<sha>，其它情况为空
     matrix      Windows / Android 的动态构建矩阵 JSON
 """
 
@@ -215,6 +216,9 @@ def main(argv):
         "channels": channels,
         "prerelease": "true" if prerelease else "false",
         "tag": tag_name,
+        # Actions 页面上的 artifact 名字也带上 -build：不然一堆 TYWLauncher-linux-x64
+        # 分不清是哪次提交编的，只能点进去看。
+        "artifact_suffix": ("-" + version) if preview and version else "",
         "matrix": json.dumps(matrix, separators=(",", ":")),
     }
 
