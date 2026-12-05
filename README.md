@@ -4,7 +4,7 @@
 
 # TYW Launcher
 
-**TYW Launcher** is an open-source, free-of-charge **launcher for Minecraft: Java Edition** for Windows, derived from
+**TYW Launcher** is an open-source, free-of-charge **launcher for Minecraft: Java Edition** for Windows,Macos,Linux and Android, derived from
 the open-source **Plain Craft Launcher 2 (PCL2)** codebase. Players sign in with **their own Microsoft account** to
 launch the copy of the game they already own. No ads, no in-app purchases, no monetization.
 
