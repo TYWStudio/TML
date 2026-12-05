@@ -60,6 +60,11 @@ case "$CHANNEL" in
   *)        DEB_CH="";          RPM_REL="1";          PAC_CH=""         ;;
 esac
 
+# 文件名里额外插一段（形如 -1.1.38-buildc2389c4）。
+# 只有 GitHub Actions 的预构建（push main）才传，用来区分同一通道的不同提交；
+# tag 发布留空，tar.gz 保持服务端 config.json 认的固定名。
+FILE_TAG="${TYW_FILE_TAG:-}"
+
 # 发布产物目录：默认 out/linux-<arch>，CI 里由 TYW_SRC_DIR 指向 out/ch-<通道>
 src_dir() { # $1=arch
   if [ -n "${TYW_SRC_DIR:-}" ]; then
@@ -169,8 +174,9 @@ SH
   chmod +x "$stage/$APP" "$stage/TYWLauncher"
   local out
   if [ -n "$CHANNEL" ]; then
-    # 服务端 config.json 的 Linux.Channels.*.File / FileArm64 认这套固定名，别改
-    out="$OUT/TYWLauncher-linux-${arch}${CH_SUF}.tar.gz"
+    # 服务端 config.json 的 Linux.Channels.*.File / FileArm64 认这套固定名，别改；
+    # 预构建版不进服务端，所以额外带上 FILE_TAG 区分提交。
+    out="$OUT/TYWLauncher-linux-${arch}${CH_SUF}${FILE_TAG}.tar.gz"
   else
     out="$OUT/${APP}-${VER}-linux-${arch}.tar.gz"
   fi

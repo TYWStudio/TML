@@ -88,7 +88,12 @@ jobs:
           # 预构建版本名带 -build<N>，但 plist 的 CFBundleShortVersionString 只接受
           # 点分数字，所以打包用基础版本；客户端里显示的版本名仍带 -build
           VER="${VERSION%%-build*}"
-          bash ./packaging/build-macos.sh "$VER" ${{ matrix.arch }}
+          # 预构建把 -1.1.38-build<哈希> 也写进 zip/dmg 文件名，方便区分同一通道的不同提交；
+          # tag 发布留空，保持服务端 config.json 认的固定名
+          FILE_TAG=""
+          if [ "${{ needs.plan.outputs.preview }}" = "true" ]; then FILE_TAG="-$VERSION"; fi
+          echo "版本：$VER｜文件名后缀：${FILE_TAG:-无}"
+          TYW_FILE_TAG="$FILE_TAG" bash ./packaging/build-macos.sh "$VER" ${{ matrix.arch }}
 
       - name: Verify bundle
         working-directory: TYWLauncher-macOS
@@ -101,9 +106,10 @@ jobs:
             unzip -l "$f" | grep -q 'Contents/Info.plist'
           done
           rm -rf /tmp/vfy && mkdir -p /tmp/vfy
-          # 本次可能只出了一个通道：优先验正式版，没有就验快照版
+          # 本次可能只出了一个通道：优先验正式版，没有就验快照版（预构建的文件名还带 -build<哈希>）
           Z="dist/TYWLauncher-macos-${{ matrix.arch }}.zip"
           [ -f "$Z" ] || Z="dist/TYWLauncher-macos-${{ matrix.arch }}-snapshot.zip"
+          [ -f "$Z" ] || Z="$(ls dist/TYWLauncher-macos-${{ matrix.arch }}-snapshot-*.zip 2>/dev/null | head -1)"
           [ -f "$Z" ] || { echo "::error::找不到 ${{ matrix.arch }} 的 zip"; exit 1; }
           unzip -q "$Z" -d /tmp/vfy
           file "/tmp/vfy/TYW Launcher.app/Contents/MacOS/TYWLauncher" | tee /tmp/vfy/arch.txt

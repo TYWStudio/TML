@@ -126,10 +126,14 @@ jobs:
           # 预构建版本名带 -build<N>：客户端显示保留这个后缀，但 deb/rpm/pacman 的版本字段
           # 用 - 会起歧义（rpm 直接不允许），打包时统一换成 .build<N>
           VER_PKG="${VER/-build/.build}"
-          echo "版本号：$VER_PKG（客户端显示 $VER）｜通道：$TYW_CHANNELS"
+          # 预构建把 -1.1.38-build<哈希> 也写进 tar.gz 文件名，方便区分同一通道的不同提交；
+          # tag 发布留空，保持服务端 config.json 认的固定名
+          FILE_TAG=""
+          if [ "${{ needs.plan.outputs.preview }}" = "true" ]; then FILE_TAG="-$VER"; fi
+          echo "版本号：$VER_PKG（客户端显示 $VER）｜通道：$TYW_CHANNELS｜文件名后缀：${FILE_TAG:-无}"
           for ch in $TYW_CHANNELS; do
             echo "::group::package $ch"
-            TYW_CHANNEL="$ch" TYW_SRC_DIR="$PWD/out/ch-$ch" \
+            TYW_CHANNEL="$ch" TYW_SRC_DIR="$PWD/out/ch-$ch" TYW_FILE_TAG="$FILE_TAG" \
               bash packaging/build.sh "$VER_PKG" ${{ matrix.arch }}
             echo "::endgroup::"
           done

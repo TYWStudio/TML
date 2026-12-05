@@ -43,35 +43,45 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREVIEW_HINTS = ("snapshot", "beta", "preview", "rc", "alpha", "dev", "nightly", "test")
 CHANNEL_NAMES = {"release": "Release", "snapshot": "Snapshot"}
 
-WINDOWS_MATRIX = {
-    "Release": {
-        "configuration": "Release",
-        "binary": "TYW Launcher.exe",
-        "artifact": "TYWLauncher-windows-x64",
-    },
-    "Snapshot": {
-        "configuration": "Snapshot",
-        "binary": "TYW Launcher Snapshot.exe",
-        "artifact": "TYWLauncher-windows-x64-snapshot",
-    },
-}
+# 文件名规则：
+#   tag 发布（正式版 / 快照版）用稳定的固定名，下载站按文件名识别平台与通道，不能改；
+#   预构建（push main）不是正式版本，文件名里带上 -build<提交短哈希>，
+#   下载下来一眼就能看出是哪个提交编的。
+def windows_matrix(version, preview):
+    snapshot = ("TYW.Launcher-%s.exe" % version) if (preview and version) else "TYW Launcher Snapshot.exe"
+    return {
+        "Release": {
+            "configuration": "Release",
+            "binary": "TYW Launcher.exe",
+            "artifact": "TYWLauncher-windows-x64",
+        },
+        "Snapshot": {
+            "configuration": "Snapshot",
+            "binary": snapshot,
+            "artifact": "TYWLauncher-windows-x64-snapshot",
+        },
+    }
 
-ANDROID_MATRIX = {
-    "Release": {
-        "channel": "release",
-        "task": "assembleRelease",
-        "dir": "release",
-        "file": "TYWLauncher-android.apk",
-        "output": "TYWLauncher-android.apk",
-    },
-    "Snapshot": {
-        "channel": "snapshot",
-        "task": "assembleSnapshot",
-        "dir": "snapshot",
-        "file": "TYWLauncher-android-snapshot.apk",
-        "output": "TYWLauncher-android-snapshot.apk",
-    },
-}
+
+def android_matrix(version, preview):
+    snapshot = ("TYWLauncher-android-snapshot-%s.apk" % version) if (preview and version) \
+        else "TYWLauncher-android-snapshot.apk"
+    return {
+        "Release": {
+            "channel": "release",
+            "task": "assembleRelease",
+            "dir": "release",
+            "file": "TYWLauncher-android.apk",
+            "output": "TYWLauncher-android.apk",
+        },
+        "Snapshot": {
+            "channel": "snapshot",
+            "task": "assembleSnapshot",
+            "dir": "snapshot",
+            "file": "TYWLauncher-android-snapshot.apk",
+            "output": snapshot,
+        },
+    }
 
 
 def read_source_version(platform):
@@ -119,11 +129,13 @@ def parse_tag(tag_name):
     return version, preview
 
 
-def build_matrix(platform, channel_keys):
+def build_matrix(platform, channel_keys, version="", preview=False):
     if platform == "windows":
-        return [WINDOWS_MATRIX[k] for k in channel_keys if k in WINDOWS_MATRIX]
+        table = windows_matrix(version, preview)
+        return [table[k] for k in channel_keys if k in table]
     if platform == "android":
-        return [ANDROID_MATRIX[k] for k in channel_keys if k in ANDROID_MATRIX]
+        table = android_matrix(version, preview)
+        return [table[k] for k in channel_keys if k in table]
     return []
 
 
@@ -191,7 +203,7 @@ def main(argv):
         channel_keys = [CHANNEL_NAMES[channel]]
 
     channels = " ".join(channel_keys)
-    rows = build_matrix(platform, channel_keys)
+    rows = build_matrix(platform, channel_keys, version, preview)
     # GitHub 的 strategy.matrix 必须是对象，动态矩阵统一包成 {"include": [...]}
     matrix = {"include": rows} if rows else {"include": []}
 

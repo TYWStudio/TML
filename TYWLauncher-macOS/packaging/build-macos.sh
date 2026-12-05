@@ -41,6 +41,11 @@ for _ch in $CHANNELS; do
   esac
 done
 
+# 文件名里额外插一段（形如 -1.1.38-buildc2389c4）。
+# 只有 GitHub Actions 的预构建（push main）才传，用来区分同一通道的不同提交；
+# tag 发布留空，zip/dmg 保持服务端 config.json 认的固定名。
+FILE_TAG="${TYW_FILE_TAG:-}"
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APPNAME="TYW Launcher"
 BUNDLE_BASE="cn.tywmc.launcher"
@@ -154,11 +159,11 @@ for arch in "${ARCHES[@]}"; do
       warn "非 macOS 环境，跳过签名"
     fi
 
-    name="TYWLauncher-macos-$arch$(suffix_of "$ch").zip"
+    name="TYWLauncher-macos-$arch$(suffix_of "$ch")${FILE_TAG}.zip"
     "$PYTHON" "$ROOT/packaging/zip_app.py" "$STAGE/$arch-$ch" "$DIST/$name" "$APPNAME.app" || exit 1
 
     # dmg：只有 macOS 有 hdiutil，其它平台 make_dmg.sh 返回 2，静默跳过
-    dmgname="TYWLauncher-macos-$arch$(suffix_of "$ch").dmg"
+    dmgname="TYWLauncher-macos-$arch$(suffix_of "$ch")${FILE_TAG}.dmg"
     bash "$ROOT/packaging/make_dmg.sh" "$STAGE/$arch-$ch" "$DIST/$dmgname" \
         "$APPNAME.app" "$(display_of "$ch")"
     dmg_rc=$?

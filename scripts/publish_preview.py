@@ -33,12 +33,17 @@ TITLE = "预构建版本（snapshot）"
 BODY = """\
 这里放的是 **GitHub Actions 每次提交后自动构建的预构建版本**，用于测试最新改动。
 
-- 不是正式版本，不占用 x.y.z 版本号，版本名后面带 `-build<构建编号>`；
+- 不是正式版本，不占用 x.y.z 版本号；
+- **文件名和程序内部的版本名都带 `-build<提交短哈希>`**，例如
+  `TYW.Launcher-1.1.38-buildc2389c4.exe`，下载下来一眼就能看出是哪个提交编的；
+- 预构建版**不连接任何自建服务器**：公告、自动更新、拓展商店、匿名上报全部停用，
+  纯本地运行（PCL 上游的下载游戏、登录等功能不受影响）；
 - 可能不稳定、随时被下一次构建覆盖，不要用于正式开服或长期使用；
 - 客户端首次运行会弹窗提示「这是预构建版本」；
 - 想用稳定版本，请到 Releases 里找 `v*` 标签的正式版 / 快照版。
 
 四个平台的文件都挂在同一个 release 下，每次构建会替换掉本平台上一轮的旧文件。
+这里下载**不需要登录 GitHub**；Actions 页面里的 Artifacts 需要登录，二选一即可。
 """
 
 
@@ -219,6 +224,7 @@ def main(argv):
             fh.write("### 预构建版本（%s）\n\n" % args.platform)
             fh.write("- 版本：`%s`\n" % (args.version or "?"))
             fh.write("- 发布：GitHub `snapshot` 预发布（不上传下载站）\n")
+            fh.write("- **下载（免登录）**：https://github.com/%s/releases/tag/%s\n" % (r, TAG))
             if args.run_url:
                 fh.write("- 构建：[运行记录](%s)\n" % args.run_url)
             fh.write("\n| 文件 | 大小 |\n| --- | --- |\n")
