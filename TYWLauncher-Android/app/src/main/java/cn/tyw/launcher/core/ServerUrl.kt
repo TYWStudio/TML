@@ -28,6 +28,10 @@ object ServerUrl {
     }
 
     private fun resolve(): String {
+        // ★ 预构建版（x.y.z-buildNNN）是 GitHub Actions 每次提交自动编出来的测试包，
+        //   它不连任何自建服务端：公告、云控、封禁查询、匿名上报、自动更新全部关闭，
+        //   启动器纯本地运行。即使设置里填了地址也不生效。
+        if (AppInfo.isPreBuild) return ""
         val custom = Settings.getString("ServerUrl", "").trim()
             .ifEmpty { BuildConfig.SERVER_ADDRESS.trim() }
         if (custom.isEmpty()) return ""

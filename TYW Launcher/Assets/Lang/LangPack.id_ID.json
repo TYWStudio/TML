@@ -4170,5 +4170,10 @@
  "预构建不占用正式版本号，检查更新不会把它当成正式版。": "Build pra-rilis tidak memakai nomor versi rilis, dan pemeriksa pembaruan tidak menganggapnya sebagai rilis.",
  "只想正常使用，请到 GitHub Releases 下载正式版或快照版。": "Jika Anda hanya ingin memakai launcher seperti biasa, unduh build rilis atau snapshot dari GitHub Releases.",
  "反馈问题时请附上这个版本号。": "Sertakan nomor versi ini saat melaporkan masalah.",
- "本提示每个预构建版本只显示一次。": "Pemberitahuan ini hanya ditampilkan sekali untuk setiap build pra-rilis."
+ "本提示每个预构建版本只显示一次。": "Pemberitahuan ini hanya ditampilkan sekali untuk setiap build pra-rilis.",
+ "预构建版本不连接服务器，因此没有检查更新。": "Build pra-rilis tidak terhubung ke server, jadi tidak ada pemeriksaan pembaruan.",
+ "需要正常版本请到 GitHub Releases 下载正式版或快照版。": "Untuk versi normal, unduh rilis atau snapshot dari GitHub Releases.",
+ "预构建版本不联网，拓展商店已停用。": "Build pra-rilis berjalan offline, jadi Toko Ekstensi dinonaktifkan.",
+ "预构建版本不连接服务器，无法切换更新通道。": "Build pra-rilis tidak terhubung ke server, jadi saluran pembaruan tidak dapat diganti.",
+ "预构建版不连接服务器：公告、自动更新、拓展商店、匿名上报全部停用，纯本地运行。": "Build pra-rilis tidak terhubung ke server: pengumuman, pembaruan otomatis, Toko Ekstensi, dan laporan anonim dinonaktifkan. Launcher berjalan sepenuhnya lokal."
 }

@@ -44,6 +44,11 @@ Friend Module ModSecret
     Private _serverAddress As String = Nothing
 
     Private Function ResolveServerAddress() As String
+        '★ 预构建版（x.y.z-buildNNN）是 GitHub Actions 每次提交自动编出来的测试包，
+        '  它不连任何自建服务端：公告、云控、封禁查询、匿名上报、自动更新、内测校验全部关闭，
+        '  启动器纯本地运行。即使设置了 ServerUrl / 环境变量 / server.txt 也不生效，
+        '  避免测试包被当成正式版更新、或被服务端的更新下拉回正式版。
+        If IsPreBuild Then Return ""
         Try
             Dim custom As String = ""
             Try
@@ -343,6 +348,8 @@ Friend Module ModSecret
     ''' 被封禁返回封禁原因；未封禁返回空字符串；网络失败等异常返回 Nothing（放行，避免断网无法使用）。
     ''' </summary>
     Friend Function CheckDeviceBanned() As String
+        '预构建版不联网：不查询封禁（服务端也没有这个测试版本对应的记录）
+        If IsPreBuild Then Return Nothing
         Try
             Dim Url As String = ServerAddress & "ban?ident=" & Uri.EscapeDataString(DeviceCode)
             Dim Raw As String = ServerRequest(Url, 8000)
@@ -432,7 +439,7 @@ Friend Module ModSecret
         Dim Text As String =
             ModLang.T("这是 TYW Launcher 的预构建版本（build %BUILD%）。").Replace("%BUILD%", PreBuildId) & vbCrLf & vbCrLf &
             "它由 GitHub Actions 在每次提交后自动构建，用于测试最新改动，可能不稳定，也可能在下一次构建时被直接替换。" & vbCrLf & vbCrLf &
-            "· 预构建不占用正式版本号，检查更新不会把它当成正式版。" & vbCrLf &
+            "· " & ModLang.T("预构建版不连接服务器：公告、自动更新、拓展商店、匿名上报全部停用，纯本地运行。") & vbCrLf &
             "· 只想正常使用，请到 GitHub Releases 下载正式版或快照版。" & vbCrLf &
             "· 反馈问题时请附上这个版本号。" & vbCrLf & vbCrLf &
             "本提示每个预构建版本只显示一次。"
@@ -465,6 +472,12 @@ Friend Module ModSecret
     End Function
 
     Friend Sub UpdateCheckByButton()
+        '预构建版不联网：不做更新检查，也不去连服务端
+        If IsPreBuild Then
+            MyMsgBox(ModLang.T("预构建版本不连接服务器，因此没有检查更新。") & vbCrLf & vbCrLf &
+                     ModLang.T("需要正常版本请到 GitHub Releases 下载正式版或快照版。"), ModLang.T("预构建版本"))
+            Return
+        End If
         '内测版不提供检查更新：内测版只跟随服务端人工下发的内测包
         If IsBetaChannel Then
             MyMsgBox("内测版不提供检查更新。" & vbCrLf &
@@ -590,6 +603,17 @@ Friend Module ModSecret
         Try
             If Not Force AndAlso IsLatestPclReady() Then Return
             If String.IsNullOrWhiteSpace(ServerAddress) Then
+                '★ 预构建版不联网，下不了服务端的正式版：整合包内嵌的启动器直接复用当前程序，
+                '  这样离线/预构建环境下「导出整合包」照样能用，不会因为没服务端而整个功能报错。
+                If IsPreBuild Then
+                    Try
+                        DirectoryUtils.Create(PathTemp)
+                        IO.File.Copy(PathExe, LatestPath, True)
+                    Catch ex As Exception
+                        Throw New Exception("复制当前启动器到缓存失败：" & LatestPath, ex)
+                    End Try
+                    Return
+                End If
                 Throw New Exception("未配置服务端地址（设置 → 启动器 → 服务端地址，或程序目录下的 server.txt）")
             End If
             '缓存目录可能被清理工具删掉过，下载前先建回来
@@ -863,6 +887,8 @@ Friend Module ModSecret
     ''' </summary>
     Public ServerLoader As New LoaderTask(Of Integer, Integer)("TYW Launcher 配置更新",
         Sub(Loader As LoaderTask(Of Integer, Integer))
+            '预构建版不联网：不拉公告、不拉云控、不自动更新，直接跳过（连不到服务端也没必要等超时）
+            If IsPreBuild Then Return
             Try
                 Dim Segments = ReadServerNotice()
                 '已连上服务端：把断网期间缓存的记录补报上去
@@ -1024,6 +1050,12 @@ Friend Module ModSecret
     ''' 切换更新通道后立即检查一次当前通道的版本：有新版本则自动下载并重启，否则提示已是最新。
     ''' </summary>
     Friend Sub CheckChannelUpdateAndRestart()
+        '预构建版不联网：切换通道无法从服务端取包，直接说明
+        If IsPreBuild Then
+            MyMsgBox(ModLang.T("预构建版本不连接服务器，无法切换更新通道。") & vbCrLf & vbCrLf &
+                     ModLang.T("需要正常版本请到 GitHub Releases 下载正式版或快照版。"), ModLang.T("预构建版本"))
+            Return
+        End If
         RunInNewThread(
             Sub()
                 Try

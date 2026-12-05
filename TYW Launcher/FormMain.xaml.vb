@@ -244,7 +244,8 @@ Public Class FormMain
                     EndProgram(False)
                     Return
                 End If
-                ServerLoader.Start()
+                '预构建版不联网：不启动服务端配置加载（公告 / 云控 / 自动更新一律不走）
+                If Not IsPreBuild Then ServerLoader.Start()
                 RunInNewThread(AddressOf TryClearTaskTemp, "TryClearTaskTemp", ThreadPriority.BelowNormal)
             Catch ex As Exception
                 Logger.Error(ex, "初始化加载池运行失败")

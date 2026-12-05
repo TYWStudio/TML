@@ -17,8 +17,14 @@ Friend Module ModStore
 
 #Region "配置（非机密）"
 
-    ''' <summary>下载站基础地址（公开，非机密）。</summary>
-    Public Const StoreBaseUrl As String = "https://downloads.tywmc.cn/"
+    ''' <summary>下载站基础地址（公开，非机密）。预构建版不联网，恒为空字符串。</summary>
+    Public ReadOnly Property StoreBaseUrl As String
+        Get
+            '★ 预构建版不连下载站：拓展商店（拉分类树 / 文件清单 / 下载）全部停用
+            If IsPreBuild Then Return ""
+            Return "https://downloads.tywmc.cn/"
+        End Get
+    End Property
 
     ''' <summary>下载站中的应用标识（分支项目树的根）。</summary>
     Public Const StoreAppSlug As String = "tyw-launcher"
@@ -35,6 +41,7 @@ Friend Module ModStore
     Friend Function IconUrl(icon As String) As String
         If String.IsNullOrWhiteSpace(icon) Then Return ""
         If icon.StartsWith("http://", StringComparison.OrdinalIgnoreCase) OrElse icon.StartsWith("https://", StringComparison.OrdinalIgnoreCase) Then Return icon
+        If StoreBaseUrl = "" Then Return ""
         Return StoreBaseUrl.TrimEnd("/"c) & "/" & icon.TrimStart("/"c)
     End Function
 
@@ -168,6 +175,8 @@ Friend Module ModStore
     ''' </summary>
     Friend Function FetchTree() As List(Of StoreCategory)
         Dim cats As New List(Of StoreCategory)
+        '预构建版不联网：不请求下载站，直接给出可读提示（页面会把它显示成空状态说明）
+        If StoreBaseUrl = "" Then Throw New Exception(ModLang.T("预构建版本不联网，拓展商店已停用。"))
         Try
             Dim nodes As New List(Of JObject)()
             Dim page As Integer = 1
@@ -215,6 +224,7 @@ Friend Module ModStore
 
     ''' <summary>拉取某项目的下载文件清单（带 get_url，可直接拼成下载链接）。</summary>
     Friend Function FetchFiles(nodeId As Integer) As JArray
+        If StoreBaseUrl = "" Then Throw New Exception(ModLang.T("预构建版本不联网，拓展商店已停用。"))
         Dim url = StoreBaseUrl.TrimEnd("/"c) & "/api/files.php?node=" & nodeId &
                   "&recursive=1&latest=1&get_url=1&limit=200"
         Dim raw = NetRequestByClient(url, Headers:=ApiHeaders(), RequireJson:=True, Timeout:=15000)

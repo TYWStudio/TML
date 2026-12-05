@@ -35,6 +35,13 @@ Public Module ModServerUrl
     End Sub
 
     Private Function Resolve() As String
+        '★ 预构建版（x.y.z-buildNNN）是 GitHub Actions 每次提交自动编出来的测试包，
+        '  它不连任何自建服务端：公告、云控、封禁查询、匿名上报、自动更新全部关闭，
+        '  启动器纯本地运行。即使设置了 ServerUrl / 环境变量 / server.txt 也不生效。
+        If ModApp.IsPreBuild Then
+            _cached = ""
+            Return ""
+        End If
         Try
             Dim custom As String = ""
             Try

@@ -4170,5 +4170,10 @@
  "预构建不占用正式版本号，检查更新不会把它当成正式版。": "Pre-release builds do not use a release version number, and the update checker does not treat them as a release.",
  "只想正常使用，请到 GitHub Releases 下载正式版或快照版。": "If you just want to use the launcher normally, download the release or snapshot build from GitHub Releases.",
  "反馈问题时请附上这个版本号。": "Please include this version number when reporting a problem.",
- "本提示每个预构建版本只显示一次。": "This notice is shown only once for each pre-release build."
+ "本提示每个预构建版本只显示一次。": "This notice is shown only once for each pre-release build.",
+ "预构建版本不连接服务器，因此没有检查更新。": "Pre-release builds do not connect to the server, so there is no update check.",
+ "需要正常版本请到 GitHub Releases 下载正式版或快照版。": "For a normal build, download the release or snapshot from GitHub Releases.",
+ "预构建版本不联网，拓展商店已停用。": "Pre-release builds work offline, so the Extension Store is disabled.",
+ "预构建版本不连接服务器，无法切换更新通道。": "Pre-release builds do not connect to the server, so the update channel cannot be switched.",
+ "预构建版不连接服务器：公告、自动更新、拓展商店、匿名上报全部停用，纯本地运行。": "Pre-release builds do not connect to any server: notices, auto-update, the Extension Store and anonymous reporting are all disabled. The launcher runs fully locally."
 }

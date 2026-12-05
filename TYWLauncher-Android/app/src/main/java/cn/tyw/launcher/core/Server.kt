@@ -34,6 +34,12 @@ object Server {
 
     /** 拉取 Notice.cfg 与 config.json。没网不算错误，只置 online=false。 */
     suspend fun refresh() = withContext(Dispatchers.IO) {
+        // 预构建版不联网：地址恒为空，直接跳过，不发起任何请求，也不显示成"连接失败"
+        if (AppInfo.SERVER_ADDRESS.isEmpty()) {
+            online = false
+            lastError = ""
+            return@withContext
+        }
         try {
             val raw = get("Notice.cfg") ?: throw IllegalStateException("Notice.cfg 为空")
             val parts = raw.split("|")

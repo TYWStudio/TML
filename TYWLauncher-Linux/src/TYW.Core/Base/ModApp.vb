@@ -70,6 +70,16 @@ Public Module ModApp
     End Property
 
     ''' <summary>
+    ''' 是否是 GitHub Actions 的预构建版本（版本名形如 1.1.38-buildc2389c4）。
+    ''' 预构建版不占用正式版本号，并且不连任何自建服务端（见 ModServerUrl）。
+    ''' </summary>
+    Public ReadOnly Property IsPreBuild As Boolean
+        Get
+            Return VersionBaseName.IndexOf("-build", StringComparison.OrdinalIgnoreCase) >= 0
+        End Get
+    End Property
+
+    ''' <summary>
     ''' 版本码：与服务端 config.json 的 Linux/MacOS.Channels.&lt;通道&gt;.VersionCode 对比。
     ''' 每个通道、每个平台各自从 1 开始递增，互不影响。
     ''' </summary>

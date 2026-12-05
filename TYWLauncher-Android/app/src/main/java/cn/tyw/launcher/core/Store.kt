@@ -18,7 +18,9 @@ import java.net.URLEncoder
  * 界面不显示（连掩码都不显示），绝不打印明文。
  */
 object Store {
-    private const val BASE_URL = "https://downloads.tywmc.cn/"
+    /** 下载站地址。预构建版不联网，恒为空字符串。 */
+    private val BASE_URL: String
+        get() = if (AppInfo.isPreBuild) "" else "https://downloads.tywmc.cn/"
     private const val APP_SLUG = "tyw-launcher"
 
     /** 只读取这个一级分类；分类改名时仍按 slug / kind 识别。 */
@@ -62,6 +64,8 @@ object Store {
     /** 只拉取「拓展商店」分类及其项目；分页读取，项目数量不限。 */
     @Throws(Exception::class)
     suspend fun fetchTree(): List<StoreCategory> = withContext(Dispatchers.IO) {
+        // 预构建版不联网：不请求下载站，直接给出可读提示
+        if (BASE_URL.isEmpty()) throw IllegalStateException("预构建版本不联网，拓展商店已停用。")
         val all = JSONArray()
         var page = 1
         while (page <= MAX_PAGES) {
@@ -112,6 +116,7 @@ object Store {
     private fun iconUrl(icon: String): String {
         if (icon.isBlank()) return ""
         if (icon.startsWith("http", true)) return icon
+        if (BASE_URL.isEmpty()) return ""
         return BASE_URL.trimEnd('/') + "/" + icon.trimStart('/')
     }
 
@@ -134,6 +139,7 @@ object Store {
     /** 拉取某项目的下载文件清单（带 get_url）。 */
     @Throws(Exception::class)
     suspend fun fetchFiles(nodeId: Int): List<JSONObject> = withContext(Dispatchers.IO) {
+        if (BASE_URL.isEmpty()) throw IllegalStateException("预构建版本不联网，拓展商店已停用。")
         val url = BASE_URL + "api/files.php?node=" + nodeId +
             "&recursive=1&latest=1&get_url=1&limit=200"
         val raw = get(url) ?: throw IllegalStateException("下载站无响应")
