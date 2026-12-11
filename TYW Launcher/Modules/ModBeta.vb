@@ -33,11 +33,8 @@ Module ModBeta
 
     ''' <summary>通道名 → 服务端 www 中的文件名。</summary>
     Friend Function ChannelExeFile(Channel As String) As String
-        Select Case Channel
-            Case "Beta" : Return "TYW Launcher Beta.exe"
-            Case "Snapshot" : Return "TYW Launcher Snapshot.exe"
-            Case Else : Return "TYW Launcher.exe"
-        End Select
+        '与自动更新共用同一套「通道 + 进程位数」命名，x86 包在 64 位系统上不会被换成 x64
+        Return LauncherExeFile(Channel)
     End Function
 
     ''' <summary>

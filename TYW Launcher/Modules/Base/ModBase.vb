@@ -31,6 +31,16 @@ Public Module ModBase
         End Get
     End Property
 
+    ''' <summary>
+    ''' 当前进程是否为 32 位。x86 包在 64 位 Windows 上通过 WOW64 运行，进程仍是 32 位，
+    ''' 所以「按进程位数选包」能让 x86 用户一直留在 x86 通道，不会被自动更新换成 x64 包。
+    ''' </summary>
+    Public ReadOnly Property IsX86Process As Boolean
+        Get
+            Return Not Environment.Is64BitProcess
+        End Get
+    End Property
+
     ''' <summary>预构建编号（版本名里 -build 后面的数字）；不是预构建时为空。</summary>
     Public ReadOnly Property PreBuildId As String
         Get

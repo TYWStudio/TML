@@ -314,10 +314,24 @@ Friend Module ModSecret
     ''' <summary>当前更新通道对应的启动器文件名（服务端 www 中的文件）。</summary>
     Friend ReadOnly Property ChannelExeName As String
         Get
-            If IsBetaChannel Then Return "TYW Launcher Beta.exe"
-            Return If(IsSnapshotChannel, "TYW Launcher Snapshot.exe", "TYW Launcher.exe")
+            Return LauncherExeFile(If(IsBetaChannel, "Beta", If(IsSnapshotChannel, "Snapshot", "Release")))
         End Get
     End Property
+
+    ''' <summary>
+    ''' 服务端 www 中对应通道 + 架构的启动器文件名。
+    ''' 按进程位数而不是系统位数判断：x86 包在 64 位系统上运行也是 32 位进程，
+    ''' 这样自动更新 / 切通道都会继续拿到 x86 包，不会把老机器换回跑不动的 x64 版。
+    ''' </summary>
+    Friend Function LauncherExeFile(Channel As String) As String
+        Dim BaseName As String
+        Select Case Channel
+            Case "Beta" : BaseName = "TYW Launcher Beta"
+            Case "Snapshot" : BaseName = "TYW Launcher Snapshot"
+            Case Else : BaseName = "TYW Launcher"
+        End Select
+        Return If(IsX86Process, BaseName & " x86.exe", BaseName & ".exe")
+    End Function
 
     ''' <summary>
     ''' 当前通道在 Notice.cfg 中的版本码列号。
@@ -631,7 +645,7 @@ Friend Module ModSecret
             '   导出整合包时必定抛 InvalidCastException（"无法将 LoaderTask`2 强制转换为 IEnumerable`1[NetFile]"）。
             '   与其它下载启动器的写法保持一致：用 LoaderCombo 包一层，不传 Input。
             Dim DlLoader As New LoaderDownload("下载 TYW Launcher 正式版",
-                New List(Of NetFile) From {New NetFile({ServerAddress & "TYW Launcher.exe"}, LatestPath)})
+                New List(Of NetFile) From {New NetFile({ServerAddress & LauncherExeFile("Release")}, LatestPath)})
             Dim Task As New LoaderCombo(Of Integer)("下载 TYW Launcher 正式版", {DlLoader})
             Task.WaitForExit(, LoaderToSyncProgress)
             If Task.State <> LoadState.Finished OrElse Not IsLatestPclReady() Then

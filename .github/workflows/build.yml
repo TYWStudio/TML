@@ -80,10 +80,11 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: python scripts/stamp_build.py --platform windows --build ${{ github.sha }}
 
-      # 只编客户端工程：解决方案里还挂着 Avalonia 的 Linux/macOS 工程，这里不需要
-      - name: Build ${{ matrix.configuration }}
-        # 显式 64 位目标：AnyCPU 在 32 位运行时会退回 x86，内存与不稳定问题都更容易出现
-        run: msbuild "TYW Launcher\TYW Launcher.vbproj" /restore /t:Build /p:Configuration=${{ matrix.configuration }} /p:PlatformTarget=x64 /p:Prefer32Bit=false /m /nologo /v:m
+      # 只编客户端工程：解决方案里还挂着 Avalonia 的 Linux/macOS 工程，这里不需要。
+      # 每个通道分别编译 x64 与 x86：OutputPath 必须带架构，否则后编的会覆盖前一个。
+      # 命令行属性优先级高于工程文件里的 PropertyGroup，所以能覆盖 PlatformTarget。
+      - name: Build ${{ matrix.configuration }} ${{ matrix.arch }}
+        run: msbuild "TYW Launcher\TYW Launcher.vbproj" /restore /t:Build /p:Configuration=${{ matrix.configuration }} /p:PlatformTarget=${{ matrix.arch }} /p:Prefer32Bit=false /p:OutputPath=bin\${{ matrix.configuration }}\${{ matrix.arch }}\ /m /nologo /v:m
 
       # 服务端地址已经在编译期注入 exe（ModSecret.vb 的 BuiltInServerAddress）。
       # 产物里只有 exe，不再附带任何 server.txt；想换服务端用「设置 → 启动器 → 服务端地址」
@@ -92,7 +93,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item "TYW Launcher/bin/${{ matrix.configuration }}/TYW Launcher.exe" "dist/${{ matrix.binary }}"
+          Copy-Item "TYW Launcher/bin/${{ matrix.configuration }}/${{ matrix.arch }}/TYW Launcher.exe" "dist/${{ matrix.binary }}"
           if (-not $env:TYW_SERVER_URL) { Write-Host "::warning::未配置 TYW_SERVER_URL，本次产物为离线版" }
           if (Test-Path "$PWD/dist/server.txt") { throw "产物里出现了 server.txt，构建配置有误" }
           Get-ChildItem dist | Format-Table Name,Length | Out-String

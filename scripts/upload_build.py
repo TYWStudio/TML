@@ -153,7 +153,10 @@ def classify(platform, name, forced_channel=None, forced=None):
     if platform == "windows":
         if not low.endswith(".exe"):
             return None
-        meta = {"os": "windows", "arch": "x64", "pkg": "exe"}
+        # x86 包的服务端文件名是 "TYW Launcher x86.exe"；x64 不带架构字样，
+        # 保持默认 x64，这样旧版 CI / 手工上传的固定名行为不变。
+        arch = "x86" if re.search(r"(?:^|[\s._-])x86(?:[\s._-]|$)", low) else "x64"
+        meta = {"os": "windows", "arch": arch, "pkg": "exe"}
     elif platform == "macos":
         if low.endswith(".dmg"):
             pkg = "dmg"

@@ -49,19 +49,33 @@ CHANNEL_NAMES = {"release": "Release", "snapshot": "Snapshot"}
 #   预构建（push main）不是正式版本，文件名里带上 -build<提交短哈希>，
 #   下载下来一眼就能看出是哪个提交编的。
 def windows_matrix(version, preview):
-    snapshot = ("TYW.Launcher-%s.exe" % version) if (preview and version) else "TYW Launcher Snapshot.exe"
-    return {
-        "Release": {
+    """Windows 每个通道都出 x64 + x86 两个包。
+
+    x86 包在 64 位 Windows 上照常运行（WOW64），给老机器 / 32 位系统用；
+    文件名必须能区分架构：下载站上传脚本靠名字判 arch，服务端也靠名字分发。
+    """
+    rows = {}
+    for arch in ("x64", "x86"):
+        # 预构建带版本号；正式 / 快照用固定名，服务端 Notice.cfg 按固定名分发。
+        # x86 用空格分隔，和客户端 LauncherExeFile 的命名完全一致。
+        tag = (" x86" if arch == "x86" else "")
+        if preview:
+            snap = "TYW.Launcher%s-%s.exe" % (("-x86" if arch == "x86" else ""), version)
+        else:
+            snap = "TYW Launcher Snapshot%s.exe" % tag
+        rows["Release_" + arch] = {
             "configuration": "Release",
-            "binary": "TYW Launcher.exe",
-            "artifact": "TYWLauncher-windows-x64",
-        },
-        "Snapshot": {
+            "arch": arch,
+            "binary": "TYW Launcher%s.exe" % tag,
+            "artifact": "TYWLauncher-windows-%s" % arch,
+        }
+        rows["Snapshot_" + arch] = {
             "configuration": "Snapshot",
-            "binary": snapshot,
-            "artifact": "TYWLauncher-windows-x64-snapshot",
-        },
-    }
+            "arch": arch,
+            "binary": snap,
+            "artifact": "TYWLauncher-windows-%s-snapshot" % arch,
+        }
+    return rows
 
 
 def android_matrix(version, preview):
@@ -133,7 +147,14 @@ def parse_tag(tag_name):
 def build_matrix(platform, channel_keys, version="", preview=False):
     if platform == "windows":
         table = windows_matrix(version, preview)
-        return [table[k] for k in channel_keys if k in table]
+        # 每个通道要出 x64 + x86 两行，所以按前缀取而不是按确切键取
+        rows = []
+        for ch in channel_keys:
+            for suffix in ("x64", "x86"):
+                key = "%s_%s" % (ch, suffix)
+                if key in table:
+                    rows.append(table[key])
+        return rows
     if platform == "android":
         table = android_matrix(version, preview)
         return [table[k] for k in channel_keys if k in table]
