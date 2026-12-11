@@ -320,8 +320,8 @@ Friend Module ModSecret
 
     ''' <summary>
     ''' 服务端 www 中对应通道 + 架构的启动器文件名。
-    ''' 按进程位数而不是系统位数判断：x86 包在 64 位系统上运行也是 32 位进程，
-    ''' 这样自动更新 / 切通道都会继续拿到 x86 包，不会把老机器换回跑不动的 x64 版。
+    ''' 按进程架构而不是系统架构判断：x86 包在 64 位系统上运行也是 32 位进程，
+    ''' arm64 包在 ARM 系统上运行则是 arm64 进程，这样自动更新 / 切通道都会继续拿到同架构的包。
     ''' </summary>
     Friend Function LauncherExeFile(Channel As String) As String
         Dim BaseName As String
@@ -330,7 +330,8 @@ Friend Module ModSecret
             Case "Snapshot" : BaseName = "TYW Launcher Snapshot"
             Case Else : BaseName = "TYW Launcher"
         End Select
-        Return If(IsX86Process, BaseName & " x86.exe", BaseName & ".exe")
+        Dim Suffix As String = If(ProcessArch = "x64", "", " " & ProcessArch)
+        Return BaseName & Suffix & ".exe"
     End Function
 
     ''' <summary>

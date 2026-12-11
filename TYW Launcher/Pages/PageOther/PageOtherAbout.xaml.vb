@@ -80,6 +80,12 @@ Public Class PageOtherAbout
     Private Sub RefreshVersionLine()
         Try
             Dim VerName As String = ModLang.T(BuildTypeDisplay) & " " & VersionBaseName
+            '架构跟在版本名后面：x64 / x86，ARM 设备上运行时补一句模拟说明
+            Dim Arch As String = ProcessArch
+            If Not String.IsNullOrWhiteSpace(Arch) Then
+                VerName &= " (" & Arch & ")"
+                If IsArmDevice Then VerName &= " · " & ModLang.T("ARM 设备（模拟运行）")
+            End If
             ItemAboutPcl.Info = ModLang.T("当前版本：%VERSION%（%VERSIONCODE%.%BRANCH%）").
                 Replace("%VERSION%", VerName).
                 Replace("%VERSIONCODE%", VersionCode).

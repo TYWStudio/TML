@@ -32,12 +32,42 @@ Public Module ModBase
     End Property
 
     ''' <summary>
-    ''' 当前进程是否为 32 位。x86 包在 64 位 Windows 上通过 WOW64 运行，进程仍是 32 位，
-    ''' 所以「按进程位数选包」能让 x86 用户一直留在 x86 通道，不会被自动更新换成 x64 包。
+    ''' 当前包的架构：x86 / x64。只有这两种构建包，两者都能在 ARM64 设备上运行
+    ''' （x64 走 Windows 11 on ARM 的模拟，x86 走 WOW64 模拟）。
+    ''' 按「进程架构」而不是系统架构选包：模拟层里进程仍是 x86 / x64，
+    ''' 这样自动更新会继续拿到同架构的包，不会把 x86 用户换成跑不动的其它包。
     ''' </summary>
+    Public ReadOnly Property ProcessArch As String
+        Get
+            Try
+                Select Case Runtime.InteropServices.RuntimeInformation.ProcessArchitecture
+                    Case Runtime.InteropServices.Architecture.X86 : Return "x86"
+                    Case Else : Return If(Environment.Is64BitProcess, "x64", "x86")
+                End Select
+            Catch ex As Exception
+                Return If(Environment.Is64BitProcess, "x64", "x86")
+            End Try
+        End Get
+    End Property
+
+    ''' <summary>当前是否运行在 ARM64 设备上（x64 / x86 包通过模拟运行）。</summary>
+    Public ReadOnly Property IsArmDevice As Boolean
+        Get
+            Try
+                Select Case Runtime.InteropServices.RuntimeInformation.OSArchitecture
+                    Case Runtime.InteropServices.Architecture.Arm64, Runtime.InteropServices.Architecture.Arm
+                        Return True
+                End Select
+            Catch ex As Exception
+            End Try
+            Return False
+        End Get
+    End Property
+
+    ''' <summary>当前进程是否为 32 位（兼容旧调用）。</summary>
     Public ReadOnly Property IsX86Process As Boolean
         Get
-            Return Not Environment.Is64BitProcess
+            Return ProcessArch = "x86"
         End Get
     End Property
 
