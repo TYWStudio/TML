@@ -82,7 +82,8 @@ jobs:
 
       # 只编客户端工程：解决方案里还挂着 Avalonia 的 Linux/macOS 工程，这里不需要
       - name: Build ${{ matrix.configuration }}
-        run: msbuild "TYW Launcher\TYW Launcher.vbproj" /restore /t:Build /p:Configuration=${{ matrix.configuration }} /m /nologo /v:m
+        # 显式 64 位目标：AnyCPU 在 32 位运行时会退回 x86，内存与不稳定问题都更容易出现
+        run: msbuild "TYW Launcher\TYW Launcher.vbproj" /restore /t:Build /p:Configuration=${{ matrix.configuration }} /p:PlatformTarget=x64 /p:Prefer32Bit=false /m /nologo /v:m
 
       # 服务端地址已经在编译期注入 exe（ModSecret.vb 的 BuiltInServerAddress）。
       # 产物里只有 exe，不再附带任何 server.txt；想换服务端用「设置 → 启动器 → 服务端地址」

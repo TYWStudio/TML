@@ -13,8 +13,10 @@ Public Class Application
             Try
                 ModExt.Init()
                 '上次退出时处于启用状态的拓展在后台恢复，绝不阻塞启动
-                Threading.Tasks.Task.Run(Sub()
-                                             Threading.Thread.Sleep(1500)
+                '用异步等待而不是 Thread.Sleep：启动阶段线程池很忙，Sleep 会白占一个线程，
+                '让后台 IO / 界面刷新排队，表现为窗口假死。
+                Threading.Tasks.Task.Run(Async Sub()
+                                             Await Threading.Tasks.Task.Delay(1500).ConfigureAwait(False)
                                              Try
                                                  ModExt.StartEnabled()
                                              Catch ex As Exception
@@ -42,8 +44,9 @@ Public Class Application
             Catch ex As Exception
                 Logger.Warn(ex, "多语言初始化失败")
             End Try
-            '提升主线程优先级
-            Thread.CurrentThread.Priority = ThreadPriority.Highest
+            '适度提升主线程优先级。不要用 Highest：UI 线程会把后台下载 / IO 完成线程饿死，
+            '反而更容易出现「窗口没反应」。AboveNormal 兼顾流畅和网络吞吐。
+            Thread.CurrentThread.Priority = ThreadPriority.AboveNormal
             '执行开发版测试（提权深度内存优化的自启进程跳过，尽快完成）
             If BuildType = BuildTypes.Debug AndAlso Not e.Args.Contains("--deepmem") Then
                 Try
@@ -167,7 +170,9 @@ RetryCacheCheck:
             ToolTipService.InitialShowDelayProperty.OverrideMetadata(GetType(DependencyObject), New FrameworkPropertyMetadata(100))
             '设置网络配置默认值
             ServicePointManager.Expect100Continue = False
-            ServicePointManager.DefaultConnectionLimit = 10000
+            '连接数不宜放到 10000：并发 socket 太多会拖慢整个进程甚至系统网络栈。
+            '128 已足够 PCL 的多线程下载，且不会让 GC / 线程池被打爆。
+            ServicePointManager.DefaultConnectionLimit = 128
             ServicePointManager.UseNagleAlgorithm = False
             ServicePointManager.EnableDnsRoundRobin = True
             ServicePointManager.ReusePort = True
