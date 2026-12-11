@@ -51,20 +51,20 @@ CHANNEL_NAMES = {"release": "Release", "snapshot": "Snapshot"}
 def windows_matrix(version, preview):
     """Windows 每个通道都出 x64 + x86 两个包。
 
-    - x86：32 位进程，在 64 位 Windows 上通过 WOW64 运行，给老机器用；
-    - x64：默认，不带架构字样，保持老脚本 / 老服务端分发的固定名不变。
+    - x86：默认包，文件名不带架构字样（TYW Launcher.exe），给绝大多数用户用；
+    - x64：带 " x64" 后缀（TYW Launcher x64.exe），给需要纯 64 位进程的机器用。
 
     两个包都不限定 CPU：x64 在 Windows 11 on ARM 上走 x64 模拟，
-    x86 在 ARM / x64 上走 x86 模拟（WOW64），所以一份 x64 + 一份 x86
+    x86 在 ARM / x64 上走 WOW64 模拟，所以一份 x86 + 一份 x64
     就能覆盖 ARM64 设备，不需要单独编 arm64 包。
 
     文件名必须能区分架构：下载站上传脚本靠名字判 arch，服务端也靠名字分发。
     """
     rows = {}
-    # 架构后缀：正式 / 快照用空格分隔，和客户端 LauncherExeFile 的命名一致；
+    # 架构后缀：x86 是默认包不带后缀，x64 带 " x64"（和客户端 LauncherExeFile 一致）；
     # 预构建用连字符（文件名里带 -build<sha>，空格会让上传脚本判错）。
-    suffix = {"x64": "", "x86": " x86"}
-    preview_suffix = {"x64": "", "x86": "-x86"}
+    suffix = {"x86": "", "x64": " x64"}
+    preview_suffix = {"x86": "", "x64": "-x64"}
     for arch in ("x64", "x86"):
         # 预构建带版本号；正式 / 快照用固定名，服务端 Notice.cfg 按固定名分发。
         ps = preview_suffix[arch]

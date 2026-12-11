@@ -330,7 +330,8 @@ Friend Module ModSecret
             Case "Snapshot" : BaseName = "TYW Launcher Snapshot"
             Case Else : BaseName = "TYW Launcher"
         End Select
-        Dim Suffix As String = If(ProcessArch = "x64", "", " " & ProcessArch)
+        'x86 是默认包不带后缀，x64 带 " x64"（服务端按这个文件名分发）
+        Dim Suffix As String = If(ProcessArch = "x64", " x64", "")
         Return BaseName & Suffix & ".exe"
     End Function
 

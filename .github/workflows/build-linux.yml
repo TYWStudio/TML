@@ -241,7 +241,7 @@ jobs:
           files: assets/*
           generate_release_notes: true
           prerelease: ${{ needs.plan.outputs.prerelease == 'true' }}
-          name: ${{ needs.plan.outputs.tag }}（${{ needs.plan.outputs.channel == 'snapshot' && '快照版' || '正式版' }}）
+          name: ${{ needs.plan.outputs.tag }} (${{ needs.plan.outputs.channel == 'snapshot' && 'Snapshot' || 'Release' }})
 
       # 预构建只发 GitHub 的 snapshot 预发布，不碰下载站
       - name: Publish pre-build to snapshot release

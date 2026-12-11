@@ -153,11 +153,11 @@ def classify(platform, name, forced_channel=None, forced=None):
     if platform == "windows":
         if not low.endswith(".exe"):
             return None
-        # 服务端文件名："TYW Launcher.exe"(x64) / "... x86.exe" / "... arm64.exe"。
-        # x64 不带架构字样，保持默认，这样旧版 CI / 手工上传的固定名行为不变。
+        # 服务端文件名："TYW Launcher.exe"(x86，默认无后缀) / "... x64.exe" / "... arm64.exe"。
+        # x86 不带架构字样（32 位是默认包），只有明确带 x64 / arm64 字样才归到对应架构。
         arch = ("arm64" if re.search(r"(?:^|[\s._-])arm64(?:[\s._-]|$)", low)
-                else "x86" if re.search(r"(?:^|[\s._-])x86(?:[\s._-]|$)", low)
-                else "x64")
+                else "x64" if re.search(r"(?:^|[\s._-])x64(?:[\s._-]|$)", low)
+                else "x86")
         meta = {"os": "windows", "arch": arch, "pkg": "exe"}
     elif platform == "macos":
         if low.endswith(".dmg"):

@@ -28,22 +28,25 @@ import urllib.request
 
 API = "https://api.github.com"
 TAG = "snapshot"
-TITLE = "预构建版本（snapshot）"
+TITLE = "Pre-build (snapshot)"
 
 BODY = """\
-这里放的是 **GitHub Actions 每次提交后自动构建的预构建版本**，用于测试最新改动。
+This is a **pre-build produced automatically by GitHub Actions on every commit**, for testing the latest changes.
 
-- 不是正式版本，不占用 x.y.z 版本号；
-- **文件名和程序内部的版本名都带 `-build<提交短哈希>`**，例如
-  `TYW.Launcher-1.1.38-buildc2389c4.exe`，下载下来一眼就能看出是哪个提交编的；
-- 预构建版**不连接任何自建服务器**：公告、自动更新、拓展商店、匿名上报全部停用，
-  纯本地运行（PCL 上游的下载游戏、登录等功能不受影响）；
-- 可能不稳定、随时被下一次构建覆盖，不要用于正式开服或长期使用；
-- 客户端首次运行会弹窗提示「这是预构建版本」；
-- 想用稳定版本，请到 Releases 里找 `v*` 标签的正式版 / 快照版。
+- This is not a stable release and does not consume an `x.y.z` version number;
+- **Both the file name and the internal version name carry `-build<short commit hash>`**, e.g.
+  `TYW.Launcher-1.1.38-buildc2389c4.exe` (x86) or `TYW.Launcher-x64-1.1.38-buildc2389c4.exe` (x64),
+  so you can tell at a glance which commit a build came from;
+- Pre-builds **do not connect to any self-hosted server**: announcements, auto-update, the extension store,
+  and anonymous telemetry are all disabled. They run fully offline (PCL upstream features such as downloading
+  games and logging in are unaffected);
+- Builds may be unstable and are replaced by the next build at any time — do not use them for a production
+  server or as a daily driver;
+- The client shows a one-time popup on first launch saying "this is a pre-build";
+- For stable builds, look for the `v*` tagged releases (Release / Snapshot) in Releases.
 
-四个平台的文件都挂在同一个 release 下，每次构建会替换掉本平台上一轮的旧文件。
-这里下载**不需要登录 GitHub**；Actions 页面里的 Artifacts 需要登录，二选一即可。
+Files for all four platforms live under this single release; each build replaces the previous files for its platform.
+Downloading here **does not require signing in to GitHub**; artifacts on the Actions page do require login — pick either one.
 """
 
 
@@ -221,13 +224,13 @@ def main(argv):
     out = os.environ.get("GITHUB_STEP_SUMMARY")
     if out:
         with open(out, "a", encoding="utf-8") as fh:
-            fh.write("### 预构建版本（%s）\n\n" % args.platform)
-            fh.write("- 版本：`%s`\n" % (args.version or "?"))
-            fh.write("- 发布：GitHub `snapshot` 预发布（不上传下载站）\n")
-            fh.write("- **下载（免登录）**：https://github.com/%s/releases/tag/%s\n" % (r, TAG))
+            fh.write("### Pre-build (%s)\n\n" % args.platform)
+            fh.write("- Version: `%s`\n" % (args.version or "?"))
+            fh.write("- Published to the GitHub `snapshot` pre-release (not uploaded to the download site)\n")
+            fh.write("- **Download (no sign-in required)**: https://github.com/%s/releases/tag/%s\n" % (r, TAG))
             if args.run_url:
-                fh.write("- 构建：[运行记录](%s)\n" % args.run_url)
-            fh.write("\n| 文件 | 大小 |\n| --- | --- |\n")
+                fh.write("- Build: [run log](%s)\n" % args.run_url)
+            fh.write("\n| File | Size |\n| --- | --- |\n")
             for path in files:
                 fh.write("| `%s` | %.1f MB |\n" % (os.path.basename(path),
                                                    os.path.getsize(path) / 1048576.0))
