@@ -4,7 +4,7 @@
 
 # TYW Launcher
 
-**TYW Launcher** 是一款开源、免费的 **Minecraft：Java 版启动器**（面向 Windows），其中Winodws版基于开源的
+**TYW Launcher** 是一款开源、免费的 **Minecraft：Java 版启动器**（面向 Windows），其中Windows版基于开源的
 **Plain Craft Launcher 2（PCL2）** 代码库派生而来。玩家使用**自己的微软账户**登录，启动自己已经
 拥有的游戏副本。无广告、无内购、无任何盈利。
 
