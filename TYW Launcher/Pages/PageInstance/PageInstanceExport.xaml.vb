@@ -507,7 +507,7 @@ Public Class PageInstanceExport
                         If Not IsLatestLauncherReady(Arch) Then
                             If IsPreBuild AndAlso Arch = "x64" Then
                                 '预构建版不联网且本地没有 x64 包时不阻断整个导出
-                                Hint("预构建版未找到 x64 启动器，已跳过额外打包 x64", HintType.Yellow, True)
+                                Hint("预构建版未找到 x64 启动器，已跳过额外打包 x64", HintType.Blue, True)
                                 Continue For
                             End If
                             Throw New Exception($"没能获取到最新正式版 TYW Launcher {Arch}（{LatestLauncherCachePath(Arch)}），" &
