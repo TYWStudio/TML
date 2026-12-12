@@ -7,6 +7,20 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 203 '1.1.41 正式版
+                Return ("1.1.41", New String() {
+                    "Linux 版支持导入整合包：Modrinth(.mrpack)、CurseForge(zip)、带启动器的压缩包与普通 .minecraft 压缩包",
+                    "Linux 版版本选择页仿照 Windows：可添加 / 新建 / 重命名 / 移出游戏文件夹，整合包直接装到当前目录",
+                    "Linux 版设置与版本选择的游戏目录改为可修改，切换后下载、启动与版本列表立即生效",
+                    "Linux 版 Mod 管理新增「导入 Mod」按钮，可一次选择多个 jar 文件",
+                    "修复普通压缩包整合包根目录识别：按 versions/<版本>/<版本>.json 自动定位 .minecraft 根"})
+            Case 204 '1.1.41 快照版
+                Return ("1.1.41 快照版", New String() {
+                    "与正式版同步：Linux 整合包导入、游戏文件夹切换与 Mod 导入"})
+            Case 205 '1.1.41 内测版
+                Return ("1.1.41 内测版", New String() {
+                    "与正式版同源：验证 Linux 整合包导入与自定义游戏目录",
+                    "内测版不提供自动更新"})
             Case 112 '1.1.1 正式版
                 Return ("1.1.1", New String() {
                     "启动器内置更新日志：更新后首次打开会显示本版本改了什么",

@@ -21,7 +21,10 @@ Public Module ModSettings
         {"LaunchMode", "0"},
         {"VersionSelect", ""},
         {"Language", "zh-CN"},
-        {"UiHide", ""}
+        {"UiHide", ""},
+        {"GameDirectory", ""},
+        {"LaunchFolders", ""},
+        {"LaunchIsolation", "0"}
     }
 
     Public Sub Load()

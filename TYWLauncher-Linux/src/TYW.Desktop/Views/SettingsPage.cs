@@ -59,7 +59,7 @@ public static class SettingsPage
 
         // 默认版本隔离（LaunchIsolation：0 不隔离 / 1 仅正式版 / 2 全部）
         stack.Children.Add(ComboRow("默认版本隔离",
-            new List<string> { "不隔离（共用 .minecraft）", "仅正式版隔离", "全部隔离" },
+            new List<string> { "关闭", "隔离非正式版", "隔离所有版本" },
             ModSettings.GetInt("LaunchIsolation", 0), i =>
             {
                 ModSettings.SetValue("LaunchIsolation", i.ToString());
@@ -112,7 +112,7 @@ public static class SettingsPage
         sizePanel.Children.Add(txtHeight);
         stack.Children.Add(Row("窗口大小", sizePanel));
 
-        stack.Children.Add(Row("游戏目录", Value(ModPaths.McFolder)));
+        stack.Children.Add(Row("游戏目录", GameDirectoryControl()));
         return card;
     }
 
@@ -947,6 +947,38 @@ public static class SettingsPage
     }
 
     // ================= 公共辅助 =================
+
+    /// <summary>启动页里的游戏目录：显示当前路径，可改到任意位置（与版本选择页共用同一份设置）。</summary>
+    private static Control GameDirectoryControl()
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var pathText = Value(ModPaths.McFolder);
+        panel.Children.Add(pathText);
+
+        var btnPick = new PclButton { Text = "修改", Height = 28, Width = 64 };
+        btnPick.Click += async (_, _) =>
+        {
+            var owner = TopLevel.GetTopLevel(btnPick) as Window;
+            var picked = await FileDialogs.PickFolder(owner, "选择 Minecraft 游戏文件夹", ModPaths.McFolder);
+            if (string.IsNullOrEmpty(picked)) return;
+            ModGameFolders.AddFolder(picked, null);
+            ModVersion.Invalidate();
+            pathText.Text = ModPaths.McFolder;
+            ModStartup.HintPublic("游戏目录已改为 " + ModPaths.McFolder, false);
+        };
+        panel.Children.Add(btnPick);
+
+        var btnReset = new PclButton { Text = "默认", Height = 28, Width = 64 };
+        btnReset.Click += (_, _) =>
+        {
+            ModGameFolders.ResetToDefault();
+            ModVersion.Invalidate();
+            pathText.Text = ModPaths.McFolder;
+            ModStartup.HintPublic("游戏目录已恢复默认：" + ModPaths.McFolder, false);
+        };
+        panel.Children.Add(btnReset);
+        return panel;
+    }
 
     private static (PclCard Card, StackPanel Stack) NewCard(string title)
     {
