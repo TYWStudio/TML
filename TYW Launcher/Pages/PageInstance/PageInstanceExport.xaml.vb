@@ -336,6 +336,9 @@ Public Class PageInstanceExport
             ConfigLines.Add("# 是否打包正式版 TYW Launcher，以便没有启动器的玩家安装整合包。")
             ConfigLines.Add("IncludeLauncher:" & CheckOptionsPcl.Checked)
             ConfigLines.Add("")
+            ConfigLines.Add("# 是否额外打包 x64 版启动器；不勾选时只打包 x86 版，勾选后两个 exe 都会放进整合包。")
+            ConfigLines.Add("IncludeLauncherX64:" & CheckOptionsPclX64.Checked)
+            ConfigLines.Add("")
             ConfigLines.Add("# 是否打包 TYW Launcher 个性化内容，例如功能隐藏设置、主页、背景音乐和图片等。")
             ConfigLines.Add("IncludeLauncherCustom:" & CheckOptionsPclCustom.Checked)
             ConfigLines.Add("")
@@ -387,6 +390,7 @@ Public Class PageInstanceExport
             TextExportVersion.Text = Ini.GetOrDefault("Version", "")
             CheckOptionsJava.Checked = Ini.GetOrDefault("IncludeJava", True)
             CheckOptionsPcl.Checked = Ini.GetOrDefault("IncludeLauncher", True)
+            CheckOptionsPclX64.Checked = Ini.GetOrDefault("IncludeLauncherX64", False)
             CheckOptionsPclCustom.Checked = Ini.GetOrDefault("IncludeLauncherCustom", True)
             CheckAdvancedInclude.Checked = Ini.GetOrDefault("DontCheckHostedAssets", False)
             If Not CheckAdvancedInclude.Checked Then CheckAdvancedModrinth.Checked = Ini.GetOrDefault("ModrinthUploadMode", False) '#7979，加个特判
@@ -475,18 +479,45 @@ Public Class PageInstanceExport
 
 #Region "准备 TYW Launcher 文件"
 
-        If BuildType <> BuildTypes.Release AndAlso IncludePCL Then
-            Loaders.Add(New LoaderTask(Of Integer, Integer)("下载 TYW Launcher 正式版",
+        '默认只把 x86 的 TYW Launcher.exe 放进整合包根目录；
+        '勾选「额外打包 x64 启动器」后，再额外放入 TYW Launcher x64.exe。
+        'Release 构建优先复用程序目录下已有的对应 exe（装了两个架构时无需联网），
+        '其它构建或本地缺对应 exe 时，再从服务端下载该架构的最新正式版。
+        If IncludePCL Then
+            Dim IncludePCLX64 As Boolean = CheckOptionsPclX64.Checked
+            Loaders.Add(New LoaderTask(Of Integer, Integer)("准备 TYW Launcher 正式版",
             Sub(Loader As LoaderTask(Of Integer, Integer))
-                DownloadLatestPCL(Loader)
-                '缓存"看着有"但不可用（被清理成 0 字节、被杀软隔离、被别的进程占着）时，
-                '直接 Copy 会抛 FileNotFoundException。这里强制重下一次再拷，仍然拿不到就报清楚。
-                If Not IsLatestPclReady() Then DownloadLatestPCL(Loader, True)
-                If Not IsLatestPclReady() Then
-                    Throw New Exception($"没能获取到最新正式版 TYW Launcher（{PathTemp}Latest.exe），" &
-                                        $"请确认服务端地址可以访问：{ServerAddress}")
-                End If
-                FileUtils.Copy(PathTemp & "Latest.exe", CacheFolder & "TYW Launcher.exe")
+                Dim Archs As New List(Of String) From {"x86"}
+                If IncludePCLX64 Then Archs.Add("x64")
+                For Each Arch In Archs
+                    Dim Source As String = Nothing
+                    If BuildType = BuildTypes.Release Then
+                        If ProcessArch = Arch Then
+                            Source = PathExe
+                        Else
+                            Dim Sibling As String = Path.Combine(Path.GetDirectoryName(PathExe), LauncherExeFile("Release", Arch))
+                            If FileUtils.Exists(Sibling) Then Source = Sibling
+                        End If
+                    End If
+                    If Source Is Nothing Then
+                        DownloadLatestPCL(Loader, , Arch)
+                        '缓存"看着有"但不可用（被清理成 0 字节、被杀软隔离、被别的进程占着）时，
+                        '强制重下一次再拷，仍然拿不到就报清楚。
+                        If Not IsLatestLauncherReady(Arch) Then DownloadLatestPCL(Loader, True, Arch)
+                        If Not IsLatestLauncherReady(Arch) Then
+                            If IsPreBuild AndAlso Arch = "x64" Then
+                                '预构建版不联网且本地没有 x64 包时不阻断整个导出
+                                Hint("预构建版未找到 x64 启动器，已跳过额外打包 x64", HintType.Yellow, True)
+                                Continue For
+                            End If
+                            Throw New Exception($"没能获取到最新正式版 TYW Launcher {Arch}（{LatestLauncherCachePath(Arch)}），" &
+                                                $"请确认服务端地址可以访问：{ServerAddress}")
+                        End If
+                        Source = LatestLauncherCachePath(Arch)
+                    End If
+                    Dim DestName As String = If(Arch = "x64", "TYW Launcher x64.exe", "TYW Launcher.exe")
+                    FileUtils.Copy(Source, CacheFolder & DestName)
+                Next
             End Sub) With {.ProgressWeight = 0.5, .Block = False})
         End If
 
@@ -572,8 +603,7 @@ Public Class PageInstanceExport
             '复制 TYW Launcher 版本设置
             If DirectoryUtils.Exists(TargetInstance.PathVersion & "TYW Launcher\") Then DirectoryUtils.Copy(TargetInstance.PathVersion & "TYW Launcher\", OverridesFolder & "TYW Launcher\")
             WriteIni(OverridesFolder & "TYW Launcher\Setup.ini", "IsStar", False)
-            '复制 TYW Launcher 本体（正式版）
-            If BuildType = BuildTypes.Release AndAlso IncludePCL Then FileUtils.Copy(PathExe, CacheFolder & "TYW Launcher.exe")
+            'TYW Launcher 本体已在「准备 TYW Launcher 正式版」步骤放入 CacheFolder
             '复制 TYW Launcher 个性化内容
             If IncludePCLCustom Then
                 If DirectoryUtils.Exists(Paths.Base & "TYW Launcher\Pictures\") Then DirectoryUtils.Copy(Paths.Base & "TYW Launcher\Pictures\", CacheFolder & "TYW Launcher\Pictures\")

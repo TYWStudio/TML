@@ -323,15 +323,17 @@ Friend Module ModSecret
     ''' 按进程架构而不是系统架构判断：x86 包在 64 位系统上运行也是 32 位进程，
     ''' arm64 包在 ARM 系统上运行则是 arm64 进程，这样自动更新 / 切通道都会继续拿到同架构的包。
     ''' </summary>
-    Friend Function LauncherExeFile(Channel As String) As String
+    Friend Function LauncherExeFile(Channel As String, Optional Arch As String = Nothing) As String
         Dim BaseName As String
         Select Case Channel
             Case "Beta" : BaseName = "TYW Launcher Beta"
             Case "Snapshot" : BaseName = "TYW Launcher Snapshot"
             Case Else : BaseName = "TYW Launcher"
         End Select
-        'x86 是默认包不带后缀，x64 带 " x64"（服务端按这个文件名分发）
-        Dim Suffix As String = If(ProcessArch = "x64", " x64", "")
+        'x86 是默认包不带后缀，x64 带 " x64"（服务端按这个文件名分发）。
+        'Arch 为空时沿用当前进程架构；整合包导出会显式指定 x86 / x64，以便同时打包两个 exe。
+        Dim TargetArch As String = If(String.IsNullOrEmpty(Arch), ProcessArch, Arch)
+        Dim Suffix As String = If(TargetArch = "x64", " x64", "")
         Return BaseName & Suffix & ".exe"
     End Function
 
@@ -599,10 +601,15 @@ Friend Module ModSecret
         If TriggerRestart Then Process.Start(OldFileName)
     End Sub
 
+    ''' <summary>整合包要打包的正式版启动器在缓存中的路径。x86 = Latest.exe，x64 = Latest-x64.exe。</summary>
+    Friend Function LatestLauncherCachePath(Optional Arch As String = "x86") As String
+        Return PathTemp & If(Arch = "x64", "Latest-x64.exe", "Latest.exe")
+    End Function
+
     ''' <summary>缓存里的最新正式版是否可用（存在且不是 0 字节的空文件）。</summary>
-    Friend Function IsLatestPclReady() As Boolean
+    Friend Function IsLatestLauncherReady(Optional Arch As String = "x86") As Boolean
         Try
-            Dim LatestPath As String = PathTemp & "Latest.exe"
+            Dim LatestPath As String = LatestLauncherCachePath(Arch)
             If Not FileUtils.Exists(LatestPath) Then Return False
             Return New FileInfo(LatestPath).Length > 1024
         Catch
@@ -610,23 +617,44 @@ Friend Module ModSecret
         End Try
     End Function
 
+    Friend Function IsLatestPclReady() As Boolean
+        Return IsLatestLauncherReady("x86")
+    End Function
+
     ''' <summary>
-    ''' 确保 PathTemp/Latest.exe 是最新正式版的 TYW Launcher，它会被用于整合包打包。
-    ''' 找不到（或只是 0 字节的残缺文件）就自动下载；Force 时无视缓存强制重下。
+    ''' 确保缓存里有最新正式版的 TYW Launcher，它会被用于整合包打包。
+    ''' Arch 指定要获取的架构（x86 / x64）；找不到（或只是 0 字节的残缺文件）就自动下载，
+    ''' Force 时无视缓存强制重下。
     ''' </summary>
-    Friend Sub DownloadLatestPCL(Optional LoaderToSyncProgress As LoaderBase = Nothing, Optional Force As Boolean = False)
-        Dim LatestPath As String = PathTemp & "Latest.exe"
+    Friend Sub DownloadLatestPCL(Optional LoaderToSyncProgress As LoaderBase = Nothing, Optional Force As Boolean = False, Optional Arch As String = "x86")
+        If String.IsNullOrEmpty(Arch) Then Arch = "x86"
+        Dim LatestPath As String = LatestLauncherCachePath(Arch)
+        Dim ArchLabel As String = If(Arch = "x64", "x64", "x86")
         Try
-            If Not Force AndAlso IsLatestPclReady() Then Return
+            If Not Force AndAlso IsLatestLauncherReady(Arch) Then Return
             If String.IsNullOrWhiteSpace(ServerAddress) Then
-                '★ 预构建版不联网，下不了服务端的正式版：整合包内嵌的启动器直接复用当前程序，
-                '  这样离线/预构建环境下「导出整合包」照样能用，不会因为没服务端而整个功能报错。
+                '★ 预构建版不联网，下不了服务端的正式版：整合包内嵌的启动器尽量复用本地已有文件，
+                '  这样离线/预构建环境下「导出整合包」照样能用。
                 If IsPreBuild Then
                     Try
                         DirectoryUtils.Create(PathTemp)
-                        IO.File.Copy(PathExe, LatestPath, True)
+                        Dim Source As String = PathExe
+                        If Arch <> ProcessArch Then
+                            '预构建版拿到另一个架构的唯一办法：程序目录下本来就装着对应 exe。
+                            Dim Sibling As String = Path.Combine(Path.GetDirectoryName(PathExe), LauncherExeFile("Release", Arch))
+                            If FileUtils.Exists(Sibling) Then
+                                Source = Sibling
+                            ElseIf Arch = "x86" Then
+                                'x64 预构建版没有 x86 包时，退回当前程序，保证默认导出仍可用
+                                Logger.Warn("预构建版未找到 x86 启动器，改用当前程序作为默认包")
+                                Source = PathExe
+                            Else
+                                Throw New FileNotFoundException("未找到 " & ArchLabel & " 版启动器：" & Sibling)
+                            End If
+                        End If
+                        IO.File.Copy(Source, LatestPath, True)
                     Catch ex As Exception
-                        Throw New Exception("复制当前启动器到缓存失败：" & LatestPath, ex)
+                        Throw New Exception("复制 " & ArchLabel & " 启动器到缓存失败：" & LatestPath, ex)
                     End Try
                     Return
                 End If
@@ -639,22 +667,22 @@ Friend Module ModSecret
                 Try
                     FileUtils.Delete(LatestPath)
                 Catch ex As Exception
-                    Throw New Exception("无法删除旧的 Latest.exe（可能被占用），请手动删除后重试：" & LatestPath, ex)
+                    Throw New Exception("无法删除旧的 " & ArchLabel & " 缓存（可能被占用），请手动删除后重试：" & LatestPath, ex)
                 End Try
             End If
             '★ LoaderDownload.Start(Input) 会把入参强制转成 IEnumerable(Of NetFile)。
             '   以前这里直接把外层的 LoaderTask(Of Integer, Integer) 传进去，
             '   导出整合包时必定抛 InvalidCastException（"无法将 LoaderTask`2 强制转换为 IEnumerable`1[NetFile]"）。
             '   与其它下载启动器的写法保持一致：用 LoaderCombo 包一层，不传 Input。
-            Dim DlLoader As New LoaderDownload("下载 TYW Launcher 正式版",
-                New List(Of NetFile) From {New NetFile({ServerAddress & LauncherExeFile("Release")}, LatestPath)})
-            Dim Task As New LoaderCombo(Of Integer)("下载 TYW Launcher 正式版", {DlLoader})
+            Dim DlLoader As New LoaderDownload("下载 " & ArchLabel & " 版 TYW Launcher 正式版",
+                New List(Of NetFile) From {New NetFile({ServerAddress & LauncherExeFile("Release", Arch)}, LatestPath)})
+            Dim Task As New LoaderCombo(Of Integer)("下载 " & ArchLabel & " 版 TYW Launcher 正式版", {DlLoader})
             Task.WaitForExit(, LoaderToSyncProgress)
-            If Task.State <> LoadState.Finished OrElse Not IsLatestPclReady() Then
+            If Task.State <> LoadState.Finished OrElse Not IsLatestLauncherReady(Arch) Then
                 Throw New Exception("下载未完成或得到的文件不可用")
             End If
         Catch ex As Exception
-            Throw New Exception("从服务端下载 TYW Launcher 正式版失败（" & ServerAddress & "）：" & ex.Message &
+            Throw New Exception("从服务端下载 " & ArchLabel & " 版 TYW Launcher 正式版失败（" & ServerAddress & "）：" & ex.Message &
                                 vbCrLf & "目标文件：" & LatestPath, ex)
         End Try
     End Sub

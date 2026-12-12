@@ -269,6 +269,14 @@
                         </local:MyCheckBox>
                         <StackPanel Margin="30,0,0,0"
                                 Visibility="{Binding Checked, ElementName=CheckOptionsPcl, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <local:MyCheckBox x:Name="CheckOptionsPclX64">
+                                <local:MyCheckBox.Tag>
+                                    <local:ExportOption
+                                Title="额外打包 x64 启动器"
+                                Description="默认只打包 x86 版；勾选后同时打包 x86 和 x64 两个 exe"
+                                DefaultChecked="False" />
+                                </local:MyCheckBox.Tag>
+                            </local:MyCheckBox>
                             <local:MyCheckBox x:Name="CheckOptionsPclCustom">
                                 <local:MyCheckBox.Tag>
                                     <local:ExportOption 
