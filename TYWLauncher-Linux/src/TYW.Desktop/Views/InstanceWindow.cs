@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -16,11 +16,11 @@ using System.Threading.Tasks;
 namespace TYW.Desktop.Views;
 
 /// <summary>
-/// 版本选择 / 版本设置窗口。对应 Windows 版 Pages/PageSelect 与 Pages/PageInstance：
+/// 版本选择 / 版本设置副页面（内嵌在主窗口左右栏，不是独立窗口）。对应 Windows 版 Pages/PageSelect 与 Pages/PageInstance：
 /// 左栏是已安装版本，右栏是 概览 / 启动设置 / Mod 管理 / 存档 / 操作（重命名、删除、导出）。
 /// 从启动页的「版本选择」「版本设置」进入，asSettings = True 时标题为「版本设置」并直接定位到当前版本。
 /// </summary>
-public class InstanceWindow : Window
+public class InstancePage
 {
     private readonly StackPanel _list = new() { Spacing = 2 };
     private readonly ScrollViewer _right;
@@ -35,19 +35,20 @@ public class InstanceWindow : Window
     private PclButton _btnRenameFolder;
     private PclButton _btnRemoveFolder;
 
+    private readonly Window _owner;
     private readonly Action _onPicked;
+    private readonly Action _onBack;
 
-    public InstanceWindow(Action onPicked = null, bool asSettings = false)
+    /// <summary>内嵌到主窗口 PanMainLeft 的左栏（游戏文件夹 + 版本列表）。</summary>
+    public Control LeftPane { get; }
+    /// <summary>内嵌到主窗口 PanMainRight 的右栏（版本详情）。</summary>
+    public Control RightPane { get; }
+
+    public InstancePage(Window owner, Action onPicked, Action onBack, bool asSettings = false)
     {
+        _owner = owner;
         _onPicked = onPicked;
-        Title = asSettings ? "版本设置" : "版本选择与实例管理";
-        Width = 900;
-        Height = 600;
-        MinWidth = 760;
-        MinHeight = 460;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Pcl.Res("ColorBrushWhite") as IBrush;
-        CanResize = true;
+        _onBack = onBack;
 
         var root = new Grid();
         root.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(196)));
@@ -73,7 +74,8 @@ public class InstanceWindow : Window
         Grid.SetColumn(_right, 1);
         root.Children.Add(_right);
 
-        Content = root;
+        LeftPane = leftPanel;
+        RightPane = _right;
         LoadFolders();
     }
 
@@ -165,9 +167,9 @@ public class InstanceWindow : Window
 
     private async Task AddFolder()
     {
-        var picked = await FileDialogs.PickFolder(this, "选择 Minecraft 文件夹");
+        var picked = await FileDialogs.PickFolder(_owner, "选择 Minecraft 文件夹");
         if (string.IsNullOrEmpty(picked)) return;
-        var name = await PclMsgBox.ShowInput(this, "输入显示名称", "这个名称会显示在左侧文件夹列表里：", ModGameFolders.DisplayNameOf(picked));
+        var name = await PclMsgBox.ShowInput(_owner, "输入显示名称", "这个名称会显示在左侧文件夹列表里：", ModGameFolders.DisplayNameOf(picked));
         if (string.IsNullOrWhiteSpace(name)) return;
         ModGameFolders.AddFolder(picked, name);
         ModLog.Info("已添加游戏文件夹：" + picked);
@@ -176,7 +178,7 @@ public class InstanceWindow : Window
 
     private async Task CreateFolder()
     {
-        var parent = await FileDialogs.PickFolder(this, "选择新建 .minecraft 的位置");
+        var parent = await FileDialogs.PickFolder(_owner, "选择新建 .minecraft 的位置");
         if (string.IsNullOrEmpty(parent)) return;
         var created = ModGameFolders.CreateDefaultFolder(parent);
         ModStartup.HintPublic("已新建 .minecraft 文件夹：" + created, false);
@@ -186,7 +188,7 @@ public class InstanceWindow : Window
     private async Task RenameFolder()
     {
         if (_currentFolder == null || _currentFolder.IsDefault) return;
-        var name = await PclMsgBox.ShowInput(this, "重命名文件夹", "输入新的显示名称：", _currentFolder.Name);
+        var name = await PclMsgBox.ShowInput(_owner, "重命名文件夹", "输入新的显示名称：", _currentFolder.Name);
         if (string.IsNullOrWhiteSpace(name)) return;
         ModGameFolders.RenameFolder(_currentFolder.Path, name);
         LoadFolders();
@@ -195,7 +197,7 @@ public class InstanceWindow : Window
     private async Task RemoveFolder()
     {
         if (_currentFolder == null || _currentFolder.IsDefault) return;
-        var choice = await PclMsgBox.Show(this, "移出列表",
+        var choice = await PclMsgBox.Show(_owner, "移出列表",
             "只从启动器列表里移除，不会删除磁盘上的文件。\n\n" + _currentFolder.Path, "移出", "取消");
         if (choice != 0) return;
         ModGameFolders.RemoveFolder(_currentFolder.Path);
@@ -204,11 +206,11 @@ public class InstanceWindow : Window
 
     private async Task ImportModpack()
     {
-        var files = await FileDialogs.PickFiles(this, "选择整合包文件", false,
+        var files = await FileDialogs.PickFiles(_owner, "选择整合包文件", false,
             ("整合包文件", new[] { "zip", "mrpack" }));
         if (files.Count == 0) return;
         var file = files[0];
-        var choice = await PclMsgBox.Show(this, "导入整合包",
+        var choice = await PclMsgBox.Show(_owner, "导入整合包",
             "整合包：" + file + "\n\n将安装到当前游戏目录：\n" + ModPaths.McFolder + "\n\n继续吗？",
             "开始导入", "取消");
         if (choice != 0) return;
@@ -228,11 +230,11 @@ public class InstanceWindow : Window
             }
         });
         _ = task.ContinueWith(_ => Dispatcher.UIThread.Post(() => dlg.Close()));
-        await dlg.ShowDialog(this);
+        await dlg.ShowDialog(_owner);
         var error = await task;
         if (!string.IsNullOrEmpty(error))
         {
-            await PclMsgBox.Show(this, "导入整合包失败", error);
+            await PclMsgBox.Show(_owner, "导入整合包失败", error);
             return;
         }
         ModVersion.Invalidate();
@@ -332,7 +334,7 @@ public class InstanceWindow : Window
             ModSettings.SetValue("VersionSelect", v.Id);
             ModSettings.Save();
             _onPicked?.Invoke();
-            Close();
+            _onBack?.Invoke();
         };
         btnRow.Children.Add(btnPick);
 
@@ -523,7 +525,7 @@ public class InstanceWindow : Window
         var btnImportMod = new PclButton { Text = "导入 Mod", Height = 28, MinWidth = 92 };
         btnImportMod.Click += async (_, _) =>
         {
-            var picked = await FileDialogs.PickFiles(this, "选择要安装的 Mod", true,
+            var picked = await FileDialogs.PickFiles(_owner, "选择要安装的 Mod", true,
                 ("Mod 文件", new[] { "jar", "litemod", "disabled", "old" }));
             if (picked.Count == 0) return;
             try
@@ -543,7 +545,7 @@ public class InstanceWindow : Window
             catch (Exception ex)
             {
                 ModLog.Err(ex, "导入 Mod");
-                await PclMsgBox.Show(this, "导入 Mod 失败", ex.Message);
+                await PclMsgBox.Show(_owner, "导入 Mod 失败", ex.Message);
             }
         };
         Grid.SetColumn(btnImportMod, 1);
@@ -605,7 +607,7 @@ public class InstanceWindow : Window
             var btnDel = new PclButton { Text = "删除", Height = 28, MinWidth = 62, ColorType = PclButton.ColorState.Red };
             btnDel.Click += async (_, _) =>
             {
-                var owner = this;
+                var owner = _owner;
                 var choice = await PclMsgBox.Show(owner, "删除 Mod", "确定删除「" + name + "」吗？此操作不可撤销。", "删除", "取消");
                 if (choice != 0) return;
                 try { File.Delete(file); } catch (Exception ex) { ModLog.Err(ex, "删除 Mod"); }
@@ -675,7 +677,7 @@ public class InstanceWindow : Window
             var btnDel = new PclButton { Text = "删除", Height = 28, MinWidth = 62, ColorType = PclButton.ColorState.Red };
             btnDel.Click += async (_, _) =>
             {
-                var choice = await PclMsgBox.Show(this, "删除存档",
+                var choice = await PclMsgBox.Show(_owner, "删除存档",
                     "确定删除存档「" + name + "」吗？此操作不可撤销。", "删除", "取消");
                 if (choice != 0) return;
                 try { Directory.Delete(save, true); } catch (Exception ex) { ModLog.Err(ex, "删除存档"); }
@@ -704,19 +706,19 @@ public class InstanceWindow : Window
 
     private async Task Rename(McVersionItem v)
     {
-        var name = await PclMsgBox.ShowInput(this, "重命名实例",
+        var name = await PclMsgBox.ShowInput(_owner, "重命名实例",
             "输入新的版本名（只能包含字母、数字、下划线、短横线与点）：", v.Id);
         if (string.IsNullOrWhiteSpace(name) || name == v.Id) return;
         name = name.Trim();
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains('/') || name.Contains('\\'))
         {
-            await PclMsgBox.Show(this, "重命名实例", "版本名包含非法字符。");
+            await PclMsgBox.Show(_owner, "重命名实例", "版本名包含非法字符。");
             return;
         }
         var target = Path.Combine(ModPaths.McFolder, "versions", name);
         if (Directory.Exists(target))
         {
-            await PclMsgBox.Show(this, "重命名实例", "已经存在同名版本。");
+            await PclMsgBox.Show(_owner, "重命名实例", "已经存在同名版本。");
             return;
         }
         try
@@ -745,7 +747,7 @@ public class InstanceWindow : Window
         catch (Exception ex)
         {
             ModLog.Err(ex, "重命名实例");
-            await PclMsgBox.Show(this, "重命名实例", "重命名失败：" + ex.Message);
+            await PclMsgBox.Show(_owner, "重命名实例", "重命名失败：" + ex.Message);
         }
     }
 
@@ -754,7 +756,7 @@ public class InstanceWindow : Window
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         Directory.CreateDirectory(dir);
         var zip = Path.Combine(dir, v.Id + ".zip");
-        var choice = await PclMsgBox.Show(this, "导出实例",
+        var choice = await PclMsgBox.Show(_owner, "导出实例",
             "将把整个版本目录打包为：\n" + zip + "\n\n继续吗？", "开始导出", "取消");
         if (choice != 0) return;
 
@@ -771,13 +773,13 @@ public class InstanceWindow : Window
         catch (Exception ex)
         {
             ModLog.Err(ex, "导出实例");
-            await PclMsgBox.Show(this, "导出实例", "导出失败：" + ex.Message);
+            await PclMsgBox.Show(_owner, "导出实例", "导出失败：" + ex.Message);
         }
     }
 
     private async Task DeleteInstance(McVersionItem v)
     {
-        var choice = await PclMsgBox.Show(this, "删除实例",
+        var choice = await PclMsgBox.Show(_owner, "删除实例",
             "确定删除实例「" + v.Id + "」吗？\n\n" +
             "会删除整个版本目录，其中的 Mod 与存档也会一并删除，此操作不可撤销。",
             "删除", "取消");
@@ -793,7 +795,7 @@ public class InstanceWindow : Window
         catch (Exception ex)
         {
             ModLog.Err(ex, "删除实例");
-            await PclMsgBox.Show(this, "删除实例", "删除失败：" + ex.Message);
+            await PclMsgBox.Show(_owner, "删除实例", "删除失败：" + ex.Message);
         }
     }
 

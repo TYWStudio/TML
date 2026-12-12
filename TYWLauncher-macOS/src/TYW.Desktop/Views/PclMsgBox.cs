@@ -12,8 +12,13 @@ namespace TYW.Desktop.Views;
 /// </summary>
 public static class PclMsgBox
 {
-    /// <summary>显示消息框并阻塞等待，返回点中的按钮序号（从 0 开始）。</summary>
-    public static Task<int> Show(Window owner, string title, object content, params string[] buttons)
+    /// <summary>
+    /// 显示消息框并阻塞等待，返回点中的按钮序号（从 0 开始）。
+    /// 注意：不能用 ShowDialog&lt;int&gt; 的泛型返回值——按钮里若只调无参 Close()，
+    /// 泛型版本会返回 default(int)=0（第一个按钮），导致「点取消也等于确认」。
+    /// 这里统一用 tcs 记录真实选择，ShowDialog 只负责模态等待。
+    /// </summary>
+    public static async Task<int> Show(Window owner, string title, object content, params string[] buttons)
     {
         if (buttons.Length == 0) buttons = new[] { "确定" };
         var win = new Window
@@ -104,16 +109,19 @@ public static class PclMsgBox
         }
 
         win.Content = root;
-        win.Closed += (_, _) => tcs.TrySetResult(-1);
+        // 关窗（含 Esc、点 X）时兜底为「取消」，避免任何路径都落到 0=确认
+        win.Closed += (_, _) => tcs.TrySetResult(buttons.Length > 1 ? 1 : -1);
         win.KeyDown += (_, e) =>
         {
             if (e.Key == Avalonia.Input.Key.Escape)
             {
-                tcs.TrySetResult(buttons.Length > 1 ? 1 : 0);
+                tcs.TrySetResult(buttons.Length > 1 ? 1 : -1);
                 win.Close();
             }
         };
-        return win.ShowDialog<int>(owner);
+        // 模态等待窗口关闭；真正的结果由按钮的 tcs.TrySetResult 决定
+        await win.ShowDialog(owner);
+        return await tcs.Task;
     }
 
     /// <summary>带输入框的消息框（对应 MyMsgBoxInput）。取消返回 null。</summary>

@@ -47,25 +47,16 @@ public partial class PageLaunchLeft : UserControl
         RadioLoginType5.Click += (_, _) => SetLoginType(5);
         RadioLoginType0.Click += (_, _) => SetLoginType(0);
         BtnLaunch.Click += (_, _) => _ = OnLaunchClick();
-        BtnVersion.Click += async (_, _) =>
+        // 版本选择 / 版本设置：Windows 版是主窗口内副页面，这里同样内嵌，不弹独立窗口
+        BtnVersion.Click += (_, _) => _main?.ShowInstancePage(false);
+        BtnMore.Click += (_, _) =>
         {
-            var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner == null) return;
-            var win = new InstanceWindow(() => Build());
-            await win.ShowDialog(owner);
-        };
-        // 版本设置：仅在有选中版本时出现（对应 Windows PageLaunchLeft.RefreshButtonsUI 的 CurrentState = 3）
-        BtnMore.Click += async (_, _) =>
-        {
-            var owner = TopLevel.GetTopLevel(this) as Window;
-            if (owner == null) return;
             if (ModVersion.SelectedOrDefault() is null)
             {
                 _right?.ShowHint("还没有可用的游戏版本，请先到下载页安装一个。");
                 return;
             }
-            var win = new InstanceWindow(() => Build(), asSettings: true);
-            await win.ShowDialog(owner);
+            _main?.ShowInstancePage(true);
         };
         BtnCancelLaunch.Click += (_, _) => OnCancelLaunch();
 
@@ -614,6 +605,38 @@ public partial class PageLaunchLeft : UserControl
         ModSettings.SetValue("VersionSelect", _selected.Id);
         ModSettings.Save();
 
+        // 没有可用 Java 时自动下载（对应 Windows 版 SelectOrDownloadJava），
+        // 而不是让 ModLaunch 直接抛「未找到 Java」——很多新机器系统里压根没装 JDK。
+        string javaExe;
+        try
+        {
+            javaExe = await Task.Run(() =>
+            {
+                var merged = ModLaunch.LoadMerged(_selected.Id);
+                int need = ModJava.RequiredFor(merged.JavaMajor, merged.RootId);
+                if (merged.JavaMajor > 0) need = merged.JavaMajor;
+                SetProgress(0.05, need > 0 ? $"检查 Java {need}" : "检查 Java");
+                return ModJavaDownload.EnsureJava(need,
+                    (p, s) => Dispatcher.UIThread.Post(() => SetProgress(0.05 + p * 0.25, s)),
+                    () => _cancelRequested).Path;
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            LabLaunchingTitle.Text = "已取消启动";
+            SetProgress(_shownProgress, "已取消");
+            await Task.Delay(600);
+            await ExitLaunching();
+            return;
+        }
+        catch (Exception ex)
+        {
+            ModLog.Err(ex, "准备 Java");
+            _right?.ShowHint(ex.Message);
+            await ExitLaunching();
+            return;
+        }
+
         var opt = new LaunchOptions
         {
             VersionId = _selected.Id,
@@ -625,7 +648,7 @@ public partial class PageLaunchLeft : UserControl
                     ? ModSettings.GetString("MsToken", "0")
                     : "0",
             UserType = RadioLoginType5.NavChecked ? "msa" : "legacy",
-            JavaPath = ModSettings.GetString("LaunchJavaExe", ""),
+            JavaPath = javaExe,
             MaxRamMb = ModSettings.GetInt("LaunchRam", 2048),
             GameDir = ModVersion.GameDirOf(_selected),
             WindowWidth = ModSettings.GetInt("LaunchWindowWidth", 854),

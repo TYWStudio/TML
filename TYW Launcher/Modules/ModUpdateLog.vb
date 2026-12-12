@@ -7,6 +7,19 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 206 '1.1.42 正式版
+                Return ("1.1.42", New String() {
+                    "Linux / macOS 版版本选择、版本设置改为与 Windows 一致的主窗口内副页面，不再是独立弹窗",
+                    "修复提示框点「取消」也当成「确认」的问题（删除、移出、导入整合包等所有确认框）",
+                    "Linux / macOS 版启动游戏时，若系统没有合适的 Java 会自动下载匹配的运行时，不再直接报「未找到 Java」",
+                    "macOS 版补齐游戏文件夹管理、整合包导入、Mod 导入，与 Linux 版功能一致"})
+            Case 207 '1.1.42 快照版
+                Return ("1.1.42 快照版", New String() {
+                    "与正式版同步：副页面版版本选择、提示框修复与 Java 自动下载"})
+            Case 208 '1.1.42 内测版
+                Return ("1.1.42 内测版", New String() {
+                    "与正式版同源：验证副页面版本选择与 Java 自动下载",
+                    "内测版不提供自动更新"})
             Case 203 '1.1.41 正式版
                 Return ("1.1.41", New String() {
                     "Linux 版支持导入整合包：Modrinth(.mrpack)、CurseForge(zip)、带启动器的压缩包与普通 .minecraft 压缩包",

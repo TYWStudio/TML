@@ -17,6 +17,8 @@ public partial class MainWindow : Window
     private Control? _pageLeft;
     private Control? _pageRight;
     private int _page = -1;
+    /// <summary>进入版本选择/版本设置副页面前的主页面下标，返回时恢复。</summary>
+    private int _pageBeforeInstance = -1;
     private readonly RotateTransform _rotate = new(0);
     private readonly TranslateTransform _translate = new(0, 0);
 
@@ -201,6 +203,47 @@ public partial class MainWindow : Window
         return false;
     }
 
+    // ================= 版本选择 / 版本设置（主窗口内副页面，对应 Windows 的 PageStack） =================
+
+    /// <summary>
+    /// 在主窗口左右栏内打开版本选择（asSettings=false）或版本设置（asSettings=true）。
+    /// Windows 版这两页是副页面，不是独立窗口，所以这里直接替换 PanMainLeft/Right 的内容。
+    /// </summary>
+    public void ShowInstancePage(bool asSettings)
+    {
+        try
+        {
+            _pageBeforeInstance = _page;
+            var page = new InstancePage(this, RefreshLaunchVersions, ExitInstancePage, asSettings);
+            _pageLeft = page.LeftPane;
+            _pageRight = page.RightPane;
+            PanMainLeft.Child = page.LeftPane;
+            PanMainRight.Child = page.RightPane;
+            // 副页面不属于主导航的 0~4，取消导航高亮
+            for (int i = 0; i < _nav.Length; i++) _nav[i].NavChecked = false;
+        }
+        catch (Exception ex)
+        {
+            ModLog.Err(ex, "打开版本选择");
+        }
+    }
+
+    /// <summary>从副页面返回原来的主页面。</summary>
+    public void ExitInstancePage()
+    {
+        var back = _pageBeforeInstance >= 0 ? _pageBeforeInstance : 0;
+        _pageBeforeInstance = -1;
+        // 强制重建：DoSwitch 的短路判断依赖 _page，这里先置 -1
+        _page = -1;
+        SwitchPage(back);
+    }
+
+    /// <summary>选用版本后刷新启动页的版本显示（回到启动页时重新扫描）。</summary>
+    private void RefreshLaunchVersions()
+    {
+        ModVersion.Invalidate();
+    }
+
     private int _switchGen;
 
     public void SwitchPage(int index)
@@ -363,35 +406,7 @@ public partial class MainWindow : Window
                 DispatcherTimer.RunOnce(Close, TimeSpan.FromMilliseconds(totalMs + 500));
         }
 
-        // 实例管理窗口快照（调试用）
-        var instPath = Environment.GetEnvironmentVariable("TYW_SNAPSHOT_INSTANCE");
-        if (!string.IsNullOrEmpty(instPath))
-        {
-            DispatcherTimer.RunOnce(() =>
-            {
-                try
-                {
-                    var win = new InstanceWindow();
-                    win.Show(this);
-                    DispatcherTimer.RunOnce(() =>
-                    {
-                        try
-                        {
-                            var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(
-                                new PixelSize((int)win.ClientSize.Width, (int)win.ClientSize.Height), new Vector(96, 96));
-                            bmp.Render(win);
-                            bmp.Save(instPath);
-                            Console.WriteLine("instance snapshot saved: " + instPath);
-                        }
-                        catch (Exception ex) { Console.WriteLine("instance snapshot failed: " + ex.Message); }
-                        win.Close();
-                        if (Environment.GetEnvironmentVariable("TYW_SNAPSHOT_EXIT") == "1") Close();
-                    }, TimeSpan.FromMilliseconds(800));
-                }
-                catch (Exception ex) { Console.WriteLine("instance window failed: " + ex.Message); }
-            }, TimeSpan.FromMilliseconds(600));
-            return;
-        }
+        // 实例管理已改为主窗口内副页面（见 ShowInstancePage），不再有独立窗口快照
 
         var path = Environment.GetEnvironmentVariable("TYW_SNAPSHOT");
         if (string.IsNullOrEmpty(path)) return;
