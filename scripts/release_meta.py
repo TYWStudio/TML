@@ -4,9 +4,9 @@
 
 只看 tag 名，不依赖网页上勾选任何东西：
 
-    v1.1.39                       正式版 -> 只构建 Release 通道，发布为正式 Release
-    v1.1.39-snapshot              快照版 -> 只构建 Snapshot 通道，发布为 pre-release
-    v1.1.39-beta / -preview / -rc / -alpha / -dev / -nightly
+    v1.1.40                       正式版 -> 只构建 Release 通道，发布为正式 Release
+    v1.1.40-snapshot              快照版 -> 只构建 Snapshot 通道，发布为 pre-release
+    v1.1.40-beta / -preview / -rc / -alpha / -dev / -nightly
                                   同样算快照版（都是预览性质）
     push main                     预构建：只编译 Snapshot 通道，版本号加 -build<run_number>，
                                   产物发到 GitHub 的 snapshot 预发布（pre-release），不推下载站
@@ -142,7 +142,7 @@ def read_source_version(platform):
 
 
 def parse_tag(tag_name):
-    """v1.1.39 / v1.1.39-snapshot -> (version, is_preview)。认不出来就返回 ('', False)。"""
+    """v1.1.40 / v1.1.40-snapshot -> (version, is_preview)。认不出来就返回 ('', False)。"""
     m = re.match(r"^v?([0-9]+(?:\.[0-9]+)+)(?:-(.+))?$", tag_name or "")
     if not m:
         return "", False
