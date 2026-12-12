@@ -32,6 +32,7 @@ jobs:
       publish: ${{ steps.meta.outputs.publish }}
       preview: ${{ steps.meta.outputs.preview }}
       version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
       channel: ${{ steps.meta.outputs.channel }}
       channels: ${{ steps.meta.outputs.channels }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
