@@ -30,6 +30,7 @@
                         <local:MyComboBoxItem Content="全部" Tag="3" IsSelected="True" />
                         <local:MyComboBoxItem Content="CurseForge" Tag="1" />
                         <local:MyComboBoxItem Content="Modrinth" Tag="2" />
+                        <local:MyComboBoxItem Content="MC百科" Tag="4" />
                     </local:MyComboBox>
                     <TextBlock VerticalAlignment="Center" Grid.Row="2" HorizontalAlignment="Left" Text="版本" Margin="0,0,18,0" />
                     <local:MyComboBox x:Name="TextSearchVersion" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" IsEditable="True" IsTextSearchEnabled="False">
@@ -72,6 +73,16 @@
         </local:MyCard>
         <StackPanel x:Name="PanContent">
             <local:MyHint x:Name="HintError" HasBorder="True" Text="无法连接到 Modrinth，所以目前仅显示了来自 CurseForge 的内容，搜索结果可能不全。&#xa;请稍后再试，或使用 VPN 改善网络环境。" Theme="Yellow" Margin="0,0,0,15" />
+            <local:MyCard x:Name="CardMcMod" Visibility="Collapsed" Margin="0,0,0,15">
+                <StackPanel Margin="20,17">
+                    <TextBlock FontSize="17" Foreground="{DynamicResource ColorBrush3}" Text="MC百科（mcmod.cn）" Margin="0,0,0,10" />
+                    <Rectangle HorizontalAlignment="Stretch" Height="2" Fill="{DynamicResource ColorBrush3}" />
+                    <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="MC百科是中文 Minecraft 模组资料百科，支持中文名、缩写检索与 Wiki 说明，但不提供统一的文件下载接口。点击「搜索」或下方按钮将在浏览器中打开 MC百科的搜索结果页，你可以在其中查看模组资料与下载来源。" />
+                    <Grid Margin="0,18,0,0" Height="35" HorizontalAlignment="Left">
+                        <local:MyButton x:Name="BtnOpenMcMod" Text="打开 MC百科搜索" MinWidth="160" Padding="13,0" ColorType="Highlight" />
+                    </Grid>
+                </StackPanel>
+            </local:MyCard>
             <local:MyCard x:Name="CardProjects" UseAnimation="False">
                 <StackPanel x:Name="PanProjects" Margin="12" />
             </local:MyCard>

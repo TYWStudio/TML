@@ -9,18 +9,31 @@
             <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
                 <StackPanel x:Name="PanMain" Margin="25,10,25,10">
                     <local:MyCard Margin="0,15,0,15" x:Name="PanManage">
-                        <Grid Margin="15,15,0,15" Height="35">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                                <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
-                            </Grid.ColumnDefinitions>
-                            <local:MyButton x:Name="BtnOpen" Grid.Column="0" MinWidth="110" Text="打开文件夹" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
-                            <local:MyButton x:Name="BtnImport" Grid.Column="1" MinWidth="110" Text="导入地图" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" ColorType="Highlight" />
-                            <local:MyButton x:Name="BtnImportFolder" Grid.Column="2" MinWidth="120" Text="导入地图文件夹" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
-                            <local:MyButton x:Name="BtnRefresh" Grid.Column="3" MinWidth="90" Text="刷新" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
-                        </Grid>
+                        <StackPanel Margin="15,15,15,15">
+                            <Grid Height="35">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
+                                </Grid.ColumnDefinitions>
+                                <local:MyButton x:Name="BtnOpen" Grid.Column="0" MinWidth="110" Text="打开文件夹" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
+                                <local:MyButton x:Name="BtnImport" Grid.Column="1" MinWidth="110" Text="导入地图" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" ColorType="Highlight" />
+                                <local:MyButton x:Name="BtnImportFolder" Grid.Column="2" MinWidth="120" Text="导入地图文件夹" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
+                                <local:MyButton x:Name="BtnRefresh" Grid.Column="3" MinWidth="90" Text="刷新" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
+                            </Grid>
+                            <Grid Margin="0,12,0,0" Height="28">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock VerticalAlignment="Center" Text="搜索地图" Margin="0,0,15,0" />
+                                <local:MyTextBox x:Name="TextSearch" Grid.Column="1" Height="28" VerticalAlignment="Center"
+                                                 HintText="搜索地图名称、文件夹、路径、游戏版本、大小、最后游玩时间…" />
+                                <TextBlock x:Name="LabSearchCount" Grid.Column="2" VerticalAlignment="Center" Margin="15,0,0,0" Opacity="0.6" FontSize="12" />
+                            </Grid>
+                        </StackPanel>
                     </local:MyCard>
                     <local:MyCard x:Name="PanListBack" VerticalAlignment="Top" Margin="0,0,0,14" Title=" " MinHeight="55">
                         <StackPanel Margin="20,44,18,22" Name="PanList" VerticalAlignment="Top" />

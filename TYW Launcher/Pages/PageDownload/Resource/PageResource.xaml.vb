@@ -127,7 +127,7 @@ Public Class PageResource
             .GameVersion = GameVersion
             .Tag = ComboSearchTag.SelectedItem.Tag
             .ModLoaders = If(PageType = ResourceTypes.Mod, Val(ComboSearchLoader.SelectedItem.Tag), ModLoaders.None)
-            .Sources = CType(Val(ComboSearchSource.SelectedItem.Tag), ResourcePlatforms)
+            .Sources = If(IsMcModSource(), ResourcePlatforms.Any, CType(Val(ComboSearchSource.SelectedItem.Tag), ResourcePlatforms))
         End With
         Return Request
     End Function
@@ -221,12 +221,47 @@ Public Class PageResource
 
     '搜索按钮
     Private Sub StartNewSearch() Handles BtnSearchRun.Click
+        If IsMcModSource() Then
+            OpenMcModSearch()
+            Return
+        End If
         Page = 0
         If Loader.ShouldStart(LoaderInput()) Then Storage = New ResourceSearcher.SearchResult '避免连续搜索两次导致 ProjectStorage 引用丢失（#1311）
         Loader.Start()
     End Sub
     Private Sub EnterTrigger(sender As Object, e As KeyEventArgs) Handles TextSearchName.KeyDown, TextSearchVersion.KeyDown
         If e.Key = Key.Enter Then StartNewSearch()
+    End Sub
+
+    'MC百科来源：资料站没有统一的文件下载接口，改为打开 MC百科搜索页
+    Private Function IsMcModSource() As Boolean
+        Dim Selected = TryCast(ComboSearchSource.SelectedItem, MyComboBoxItem)
+        If Selected Is Nothing OrElse Selected.Tag Is Nothing Then Return False
+        Return Val(Selected.Tag.ToString()) = 4
+    End Function
+
+    Private Sub ComboSearchSource_SelectionChanged(sender As Object, e As System.Windows.Controls.SelectionChangedEventArgs) Handles ComboSearchSource.SelectionChanged
+        Dim ShowMcMod As Boolean = IsMcModSource()
+        CardMcMod.Visibility = If(ShowMcMod, Visibility.Visible, Visibility.Collapsed)
+        CardProjects.Visibility = If(ShowMcMod, Visibility.Collapsed, Visibility.Visible)
+        CardPages.Visibility = If(ShowMcMod, Visibility.Collapsed, Visibility.Visible)
+    End Sub
+
+    Private Sub BtnOpenMcMod_Click(sender As Object, e As RoutedEventArgs) Handles BtnOpenMcMod.Click
+        OpenMcModSearch()
+    End Sub
+
+    Private Sub OpenMcModSearch()
+        Dim Key As String = TextSearchName.Text.Trim()
+        Dim Address As String = If(String.IsNullOrEmpty(Key), "https://www.mcmod.cn/",
+                                   "https://www.mcmod.cn/s?key=" & StringUtils.UrlEscape(Key) & "&site=all&filter=0")
+        Try
+            OpenWebsite(Address)
+            Hint($"已打开 MC百科：{If(String.IsNullOrEmpty(Key), "首页", Key)}", HintType.Blue)
+        Catch ex As Exception
+            Logger.Error(ex, "打开 MC百科失败：" & Address)
+            Hint("打开 MC百科失败：" & ex.Message, HintType.Red)
+        End Try
     End Sub
 
     '重置按钮

@@ -1,8 +1,11 @@
 Imports System.IO.Compression
 Imports System.Text
+Imports System.Windows
+Imports System.Windows.Documents
+Imports System.Windows.Media
 
 ''' <summary>
-''' Java 版地图（世界）管理：读取、导入、删除，以及从 level.dat 中提取地图图标。
+''' Java 版地图（世界）管理：读取、导入、导出、删除，以及从 level.dat 中提取地图图标与格式化名称。
 ''' </summary>
 Public Module ModJavaWorld
 
@@ -12,14 +15,18 @@ Public Module ModJavaWorld
         Public Path As String = ""
         ''' <summary>世界文件夹名。</summary>
         Public FolderName As String = ""
-        ''' <summary>地图名称，取自 level.dat 的 LevelName，读取失败时用文件夹名。</summary>
+        ''' <summary>地图名称，取自 level.dat 的 LevelName（保留 § 格式化代码），读取失败时用文件夹名。</summary>
         Public Name As String = ""
+        ''' <summary>去除 § 格式化代码后的纯文本名称，用于提示、弹窗与导出文件名。</summary>
+        Public DisplayName As String = ""
         ''' <summary>世界文件夹占用的字节数。</summary>
         Public Size As Long = 0
         ''' <summary>最后游玩时间（优先取 level.dat 的 LastPlayed，否则取文件修改时间）。</summary>
         Public Modified As Date = New Date(0)
         ''' <summary>地图图标的本地图片路径，没有图标时为空字符串。</summary>
         Public Icon As String = ""
+        ''' <summary>地图所属的游戏版本（取自 level.dat 的 Data.Version.Name，读取失败时为空）。</summary>
+        Public GameVersion As String = ""
     End Class
 
     ''' <summary>从 level.dat 中提取的图标缓存目录。</summary>
@@ -63,10 +70,13 @@ Public Module ModJavaWorld
                     If Level.Icon IsNot Nothing AndAlso Level.Icon.Length > 0 Then
                         Info.Icon = SaveIconCache(SubDir, Level.Icon)
                     End If
+                    Info.GameVersion = Level.GameVersion
                 Catch ex As Exception
                     Logger.Warn(ex, "解析 level.dat 失败：" & LevelDat)
                 End Try
                 If String.IsNullOrEmpty(Info.Name) Then Info.Name = Info.FolderName
+                Info.DisplayName = CleanMinecraftText(Info.Name)
+                If String.IsNullOrEmpty(Info.DisplayName) Then Info.DisplayName = Info.FolderName
                 If String.IsNullOrEmpty(Info.Icon) Then
                     Dim Fallback As String = PathUtils.AddSlashSuffix(SubDir) & "icon.png"
                     If FileUtils.Exists(Fallback) Then Info.Icon = Fallback
@@ -77,6 +87,31 @@ Public Module ModJavaWorld
             End Try
         Next
         Return Result.OrderByDescending(Function(w) w.Modified).ToList()
+    End Function
+
+    ''' <summary>
+    ''' 判断地图是否匹配搜索关键词：范围涵盖原始名称（含 § 代码）、纯文本名称、文件夹名、完整路径、
+    ''' 游戏版本、大小与最后游玩时间；空格分词后任一关键词命中任一字段即匹配，不区分大小写。
+    ''' </summary>
+    Public Function JavaWorldMatches(Info As JavaWorldInfo, Keyword As String) As Boolean
+        If String.IsNullOrWhiteSpace(Keyword) Then Return True
+        If Info Is Nothing Then Return False
+        Dim Fields As New List(Of String) From {
+            Info.Name, Info.DisplayName, Info.FolderName, Info.Path, Info.GameVersion,
+            FormatWorldSize(Info.Size),
+            If(Info.Modified > New Date(2000, 1, 1), Info.Modified.ToString("yyyy-MM-dd HH:mm") & " " & Info.Modified.ToString("yyyy/MM/dd"), "")
+        }
+        Dim SearchText As String = String.Join(" ", Fields).ToLowerInvariant()
+        For Each Word In Keyword.Split({" "c, "　"c}, StringSplitOptions.RemoveEmptyEntries)
+            If SearchText.Contains(Word.ToLowerInvariant()) Then Return True
+        Next
+        Return False
+    End Function
+
+    Private Function FormatWorldSize(Size As Long) As String
+        If Size >= 1024L * 1024L Then Return (Size / 1024.0 / 1024.0).ToString("0.0") & " MB"
+        If Size >= 1024 Then Return (Size / 1024.0).ToString("0") & " KB"
+        Return Size & " B"
     End Function
 
     ''' <summary>统计地图文件夹总大小。</summary>
@@ -210,11 +245,137 @@ Public Module ModJavaWorld
         End If
     End Sub
 
+    ''' <summary>把地图文件夹打包成 .zip，压缩包内以地图文件夹为根目录，可直接用本页的「导入地图」导回。</summary>
+    Public Sub JavaWorldExport(Info As JavaWorldInfo, Instance As McInstance, ArchivePath As String)
+        If Info Is Nothing OrElse Not DirectoryUtils.Exists(Info.Path) Then Throw New Exception("地图文件夹不存在")
+        Dim TargetRoot As String = JavaWorldFolder(Instance)
+        If Not PathUtils.IsParentOf(TargetRoot, Info.Path) Then Throw New Exception("地图路径不在当前版本的 saves 目录中，已拒绝导出")
+        Dim TempPath As String = ArchivePath & ".tmp"
+        Try
+            If IO.File.Exists(TempPath) Then IO.File.Delete(TempPath)
+            ZipFile.CreateFromDirectory(Info.Path, TempPath, CompressionLevel.Optimal, True)
+            If IO.File.Exists(ArchivePath) Then IO.File.Delete(ArchivePath)
+            IO.File.Move(TempPath, ArchivePath)
+        Finally
+            Try
+                If IO.File.Exists(TempPath) Then IO.File.Delete(TempPath)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+#Region "Minecraft § 格式化代码解析"
+
+    ''' <summary>Minecraft 16 种标准颜色（§0 - §f）。</summary>
+    Private ReadOnly MinecraftColors As Dictionary(Of Char, Color) = New Dictionary(Of Char, Color) From {
+        {"0"c, Color.FromRgb(&H0, &H0, &H0)},
+        {"1"c, Color.FromRgb(&H0, &H0, &HAA)},
+        {"2"c, Color.FromRgb(&H0, &HAA, &H0)},
+        {"3"c, Color.FromRgb(&H0, &HAA, &HAA)},
+        {"4"c, Color.FromRgb(&HAA, &H0, &H0)},
+        {"5"c, Color.FromRgb(&HAA, &H0, &HAA)},
+        {"6"c, Color.FromRgb(&HFF, &HAA, &H0)},
+        {"7"c, Color.FromRgb(&HAA, &HAA, &HAA)},
+        {"8"c, Color.FromRgb(&H55, &H55, &H55)},
+        {"9"c, Color.FromRgb(&H55, &H55, &HFF)},
+        {"a"c, Color.FromRgb(&H55, &HFF, &H55)},
+        {"b"c, Color.FromRgb(&H55, &HFF, &HFF)},
+        {"c"c, Color.FromRgb(&HFF, &H55, &H55)},
+        {"d"c, Color.FromRgb(&HFF, &H55, &HFF)},
+        {"e"c, Color.FromRgb(&HFF, &HFF, &H55)},
+        {"f"c, Color.FromRgb(&HFF, &HFF, &HFF)}
+    }
+
+    ''' <summary>判断某个字符是否为 Minecraft 格式代码（颜色或 k/l/m/n/o/r）。</summary>
+    Private Function IsMinecraftFormatCode(C As Char) As Boolean
+        Return MinecraftColors.ContainsKey(C) OrElse "klmnor".IndexOf(C) >= 0
+    End Function
+
+    ''' <summary>去掉 Minecraft § 格式化代码，返回纯文本名称。</summary>
+    Public Function CleanMinecraftText(Text As String) As String
+        If String.IsNullOrEmpty(Text) Then Return ""
+        Dim Sb As New StringBuilder()
+        Dim I As Integer = 0
+        While I < Text.Length
+            If Text(I) = "§"c AndAlso I + 1 < Text.Length Then
+                Dim C = Char.ToLowerInvariant(Text(I + 1))
+                If IsMinecraftFormatCode(C) Then
+                    I += 2
+                    Continue While
+                End If
+            End If
+            Sb.Append(Text(I))
+            I += 1
+        End While
+        Return Sb.ToString().Trim()
+    End Function
+
+    ''' <summary>把含 § 代码的文本转换为带颜色与样式的 WPF Run 列表，可直接加入 MyListItem.Inlines。</summary>
+    Public Function MinecraftRuns(Text As String) As List(Of Run)
+        Dim Result As New List(Of Run)
+        If String.IsNullOrEmpty(Text) Then Return Result
+        Dim Current As New Run With {.Text = ""}
+        Dim CurrentColor As Color? = Nothing
+        Dim Bold As Boolean = False, Italic As Boolean = False, Underline As Boolean = False, Strike As Boolean = False
+        Dim I As Integer = 0
+        While I < Text.Length
+            If Text(I) = "§"c AndAlso I + 1 < Text.Length Then
+                Dim C = Char.ToLowerInvariant(Text(I + 1))
+                If IsMinecraftFormatCode(C) Then
+                    If Current.Text.Length > 0 Then
+                        ApplyMinecraftStyle(Current, CurrentColor, Bold, Italic, Underline, Strike)
+                        Result.Add(Current)
+                        Current = New Run With {.Text = ""}
+                    End If
+                    If MinecraftColors.ContainsKey(C) Then
+                        CurrentColor = MinecraftColors(C)
+                    Else
+                        Select Case C
+                            Case "k"c '随机乱码在启动器界面中无意义，仅忽略控制字符
+                            Case "l"c : Bold = True
+                            Case "m"c : Strike = True
+                            Case "n"c : Underline = True
+                            Case "o"c : Italic = True
+                            Case "r"c
+                                CurrentColor = Nothing
+                                Bold = False : Italic = False : Underline = False : Strike = False
+                        End Select
+                    End If
+                    I += 2
+                    Continue While
+                End If
+            End If
+            Current.Text &= Text(I)
+            I += 1
+        End While
+        If Current.Text.Length > 0 Then
+            ApplyMinecraftStyle(Current, CurrentColor, Bold, Italic, Underline, Strike)
+            Result.Add(Current)
+        End If
+        Return Result
+    End Function
+
+    Private Sub ApplyMinecraftStyle(TxtRun As Run, ColorValue As Color?, Bold As Boolean, Italic As Boolean, Underline As Boolean, Strike As Boolean)
+        If ColorValue.HasValue Then TxtRun.Foreground = New SolidColorBrush(ColorValue.Value)
+        If Bold Then TxtRun.FontWeight = FontWeights.Bold
+        If Italic Then TxtRun.FontStyle = FontStyles.Italic
+        If Underline OrElse Strike Then
+            Dim Decos As New TextDecorationCollection()
+            If Underline Then Decos.Add(TextDecorations.Underline)
+            If Strike Then Decos.Add(TextDecorations.Strikethrough)
+            TxtRun.TextDecorations = Decos
+        End If
+    End Sub
+
+#End Region
+
 #Region "level.dat（GZip + NBT）精简解析"
 
     Private Class NbtReader
         Private ReadOnly Data As Byte()
         Private Pos As Integer = 0
+        ''' <summary>解析过程中发现的游戏版本名（Data.Version.Name）。</summary>
+        Public GameVersion As String = ""
 
         Public Sub New(Bytes As Byte())
             Data = Bytes
@@ -285,7 +446,24 @@ Public Module ModJavaWorld
             End Select
         End Sub
 
-        ''' <summary>解析复合标签，提取 LevelName、Icon、LastPlayed，并递归进入 Data 子复合标签。</summary>
+        ''' <summary>解析 Version 复合标签，提取 Name（游戏版本名）。</summary>
+        Private Function ReadVersionCompound(Optional Depth As Integer = 0) As String
+            If Depth > 32 Then Throw New Exception("NBT 嵌套层级过深")
+            Dim VersionName As String = ""
+            While True
+                Dim TagType = ReadByte()
+                If TagType = 0 Then Exit While
+                Dim Key = ReadString()
+                If TagType = 8 AndAlso Key = "Name" Then
+                    VersionName = ReadString()
+                Else
+                    SkipPayload(TagType, Depth + 1)
+                End If
+            End While
+            Return VersionName
+        End Function
+
+        ''' <summary>解析复合标签，提取 LevelName、Icon、LastPlayed、Version.Name，并递归进入 Data 子复合标签。</summary>
         Public Function ReadCompound(Optional Depth As Integer = 0) As (Name As String, Icon As Byte(), LastPlayed As Long)
             If Depth > 32 Then Throw New Exception("NBT 嵌套层级过深")
             Dim Name As String = "", Icon As Byte() = Nothing, LastPlayed As Long = 0
@@ -298,6 +476,9 @@ Public Module ModJavaWorld
                     If Not String.IsNullOrEmpty(SubResult.Name) Then Name = SubResult.Name
                     If SubResult.Icon IsNot Nothing Then Icon = SubResult.Icon
                     If SubResult.LastPlayed > 0 Then LastPlayed = SubResult.LastPlayed
+                ElseIf TagType = 10 AndAlso Key = "Version" Then
+                    Dim VersionName = ReadVersionCompound(Depth + 1)
+                    If Not String.IsNullOrEmpty(VersionName) Then GameVersion = VersionName
                 ElseIf TagType = 8 AndAlso Key = "LevelName" Then
                     Name = ReadString()
                 ElseIf TagType = 7 AndAlso Key = "Icon" Then
@@ -318,8 +499,8 @@ Public Module ModJavaWorld
         End Function
     End Class
 
-    ''' <summary>读取 level.dat（gzip 压缩的 NBT），返回地图名、图标 PNG 字节和最后游玩时间。</summary>
-    Private Function ReadLevelDat(LevelDatPath As String) As (Name As String, Icon As Byte(), LastPlayed As Long)
+    ''' <summary>读取 level.dat（gzip 压缩的 NBT），返回地图名、图标 PNG 字节、最后游玩时间和游戏版本名。</summary>
+    Private Function ReadLevelDat(LevelDatPath As String) As (Name As String, Icon As Byte(), LastPlayed As Long, GameVersion As String)
         Dim Bytes = IO.File.ReadAllBytes(LevelDatPath)
         Dim Raw As Byte()
         If Bytes.Length >= 2 AndAlso Bytes(0) = &H1F AndAlso Bytes(1) = &H8B Then
@@ -334,7 +515,8 @@ Public Module ModJavaWorld
         Dim RootType = Reader.ReadByte()
         If RootType <> 10 Then Throw New Exception("level.dat 不是有效的 NBT 复合标签")
         Dim RootName = Reader.ReadString() '根标签名，通常为空
-        Return Reader.ReadCompound()
+        Dim Parsed = Reader.ReadCompound()
+        Return (Parsed.Name, Parsed.Icon, Parsed.LastPlayed, Reader.GameVersion)
     End Function
 
 #End Region

@@ -7,6 +7,18 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 212 '1.1.44 正式版
+                Return ("1.1.44", New String() {
+                    "Java 版地图管理：地图名称中的 § 颜色与格式代码自动转换为彩色显示，不再显示乱码",
+                    "Java 版地图管理：新增导出地图 .zip 备份功能，支持按地图名、文件夹、路径、版本、大小与日期广泛搜索",
+                    "下载页「来源」新增 MC百科，可直接按中文名检索模组资料与下载来源"})
+            Case 213 '1.1.44 快照版
+                Return ("1.1.44 快照版", New String() {
+                    "与正式版同步：地图彩色名称、导出 zip、广泛搜索与 MC百科来源"})
+            Case 214 '1.1.44 内测版
+                Return ("1.1.44 内测版", New String() {
+                    "与正式版同源：验证地图管理增强与 MC百科来源",
+                    "内测版不提供自动更新"})
             Case 209 '1.1.43 正式版
                 Return ("1.1.43", New String() {
                     "Java 版版本设置新增「地图管理」页：支持导入 .zip 地图压缩包或地图文件夹、删除地图，并显示地图图标",

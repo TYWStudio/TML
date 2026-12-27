@@ -14,8 +14,8 @@ Public Class PageInstanceJavaWorld
         If Instance Is Nothing OrElse Instance.IsBedrock Then Return
         AniControlEnabled += 1
         Try
-            LabNote.Text = "这些地图存放在当前版本的 saves 文件夹中，只对该版本生效（若开启版本隔离则与其他版本相互独立）。" & vbCrLf &
-                           "可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹，导入后进入游戏在「世界」列表里就能看到；地图图标取自 level.dat 中的 Icon 数据。"
+        LabNote.Text = "这些地图存放在当前版本的 saves 文件夹中，只对该版本生效（若开启版本隔离则与其他版本相互独立）。" & vbCrLf &
+                       "可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹，也可以把地图导出为 .zip 备份；搜索支持地图名、文件夹、路径、版本、大小与日期，地图名称中的 § 颜色代码会自动转换为彩色，图标取自 level.dat 中的 Icon 数据。"
         Finally
             AniControlEnabled -= 1
         End Try
@@ -37,41 +37,68 @@ Public Class PageInstanceJavaWorld
             End Sub, "Java World List")
     End Sub
 
+    '当前版本加载到的全部地图，搜索时在此基础上过滤
+    Private AllWorlds As New List(Of ModJavaWorld.JavaWorldInfo)
+
     Private Sub RenderList(Items As List(Of ModJavaWorld.JavaWorldInfo))
+        AllWorlds = Items
+        RenderFilteredList()
+    End Sub
+
+    Private Sub RenderFilteredList()
         PanList.Children.Clear()
+        Dim Keyword As String = If(TextSearch IsNot Nothing, TextSearch.Text, "")
+        Dim Items = AllWorlds.Where(Function(w) ModJavaWorld.JavaWorldMatches(w, Keyword)).ToList()
         If Not Items.Any Then
             PanListBack.Visibility = Visibility.Collapsed
             PanEmpty.Visibility = Visibility.Visible
+            LabEmptyTitle.Text = If(String.IsNullOrWhiteSpace(Keyword), "尚未导入地图", "没有找到匹配的地图")
+            LabEmptyDesc.Text = If(String.IsNullOrWhiteSpace(Keyword),
+                                   "你可以导入 .zip 格式的地图压缩包，或直接导入包含 level.dat 的地图文件夹，导入后会出现在游戏的「世界」列表里。",
+                                   "试试其他关键词，或清空搜索框以显示全部地图。搜索范围包括地图名称、文件夹名、路径、游戏版本、大小与最后游玩时间。")
+            LabSearchCount.Text = If(AllWorlds.Count = 0, "", $"0 / {AllWorlds.Count}")
             Return
         End If
         PanEmpty.Visibility = Visibility.Collapsed
         PanListBack.Visibility = Visibility.Visible
+        LabSearchCount.Text = If(String.IsNullOrWhiteSpace(Keyword), $"共 {AllWorlds.Count} 个地图", $"匹配 {Items.Count} / {AllWorlds.Count} 个地图")
         For Each World In Items
             Dim InfoText As New List(Of String) From {FormatSize(World.Size)}
             If World.Modified > New Date(2000, 1, 1) Then InfoText.Add("最后游玩 " & World.Modified.ToString("yyyy-MM-dd HH:mm"))
-            If World.Name <> World.FolderName Then InfoText.Add(World.FolderName)
+            If World.DisplayName <> World.FolderName Then InfoText.Add(World.FolderName)
+            If Not String.IsNullOrEmpty(World.GameVersion) Then InfoText.Add(World.GameVersion)
             Dim Item As New MyListItem With {
-                .Title = World.Name,
+                .Title = "",
+                .ToolTip = World.DisplayName,
                 .Info = String.Join(" · ", InfoText),
                 .Type = MyListItem.CheckType.Clickable,
                 .Height = 48,
                 .Logo = If(World.Icon, DefaultMapLogo)
             }
+            '将 § 颜色/格式代码渲染为彩色文本（§k 混淆代码忽略，不显示原始 § 字符）
+            Item.Inlines.Clear()
+            For Each TxtRun In ModJavaWorld.MinecraftRuns(World.Name)
+                Item.Inlines.Add(TxtRun)
+            Next
             Dim Target As ModJavaWorld.JavaWorldInfo = World
             Dim BtnDel As New MyIconButton With {.Logo = Logo.IconButtonDelete, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "删除地图"}
             AddHandler BtnDel.Click, Sub() DeleteWorld(Target)
             Dim BtnOpenFolder As New MyIconButton With {.Logo = Logo.IconButtonOpen, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "打开文件夹"}
             AddHandler BtnOpenFolder.Click, Sub() OpenWorldFolder(Target)
-            Item.Buttons = {BtnDel, BtnOpenFolder}
+            Dim BtnExport As New MyIconButton With {.Logo = Logo.IconButtonSave, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "导出地图 zip"}
+            AddHandler BtnExport.Click, Sub() ExportWorld(Target)
+            Item.Buttons = {BtnDel, BtnOpenFolder, BtnExport}
             AddHandler Item.Click, Sub()
-                                       Dim Msg As String = $"地图：{Target.Name}" & vbCrLf &
+                                       Dim Msg As String = $"地图：{Target.DisplayName}" & vbCrLf &
                                                            $"大小：{FormatSize(Target.Size)}" & If(Target.Modified > New Date(2000, 1, 1),
                                                                                               "，最后游玩：" & Target.Modified.ToString("yyyy-MM-dd HH:mm"), "") & vbCrLf & vbCrLf &
-                                                           "你可以打开它所在的文件夹，或者把它从游戏里删除。"
-                                       Select Case MyMsgBox(Msg, "地图操作", "打开文件夹", "删除", "取消")
+                                                           "你可以把地图导出为 .zip 备份、打开它所在的文件夹，或者把它从游戏里删除。"
+                                       Select Case MyMsgBox(Msg, "地图操作", "导出 zip", "打开文件夹", "删除", "取消")
                                            Case 1
-                                               OpenWorldFolder(Target)
+                                               ExportWorld(Target)
                                            Case 2
+                                               OpenWorldFolder(Target)
+                                           Case 3
                                                DeleteWorld(Target)
                                        End Select
                                    End Sub
@@ -85,6 +112,35 @@ Public Class PageInstanceJavaWorld
         Return Size & " B"
     End Function
 
+    Private Sub TextSearch_TextChanged(sender As Object, e As System.Windows.Controls.TextChangedEventArgs) Handles TextSearch.TextChanged
+        RenderFilteredList()
+    End Sub
+
+    ''' <summary>把一个地图导出为 .zip 备份，压缩包内以地图文件夹为根目录，可用「导入地图」导回。</summary>
+    Private Sub ExportWorld(World As ModJavaWorld.JavaWorldInfo)
+        If World Is Nothing Then Return
+        Dim SafeName As String = World.FolderName
+        If String.IsNullOrWhiteSpace(SafeName) Then SafeName = "JavaWorld"
+        For Each InvalidChar In IO.Path.GetInvalidFileNameChars()
+            SafeName = SafeName.Replace(InvalidChar, "_")
+        Next
+        Dim Target As String = Dialogs.SaveFile("导出地图 zip", SafeName & ".zip",
+                                                filter:={("zip", "Java 版地图压缩包")})
+        If String.IsNullOrEmpty(Target) Then Return
+        Hint("正在导出地图……", HintType.Blue)
+        Dim TargetInstance = Instance
+        RunInNewThread(
+            Sub()
+                Try
+                    ModJavaWorld.JavaWorldExport(World, TargetInstance, Target)
+                    RunInUi(Sub() Hint("地图已导出到：" & Target, HintType.Green))
+                Catch ex As Exception
+                    Logger.Error(ex, "导出 Java 版地图失败：" & Target)
+                    RunInUi(Sub() Hint("导出失败：" & ex.Message, HintType.Red))
+                End Try
+            End Sub, "Java World Export")
+    End Sub
+
     Private Sub OpenWorldFolder(World As ModJavaWorld.JavaWorldInfo)
         Try
             StartProcess("explorer.exe", """" & World.Path & """")
@@ -95,11 +151,11 @@ Public Class PageInstanceJavaWorld
     End Sub
 
     Private Sub DeleteWorld(World As ModJavaWorld.JavaWorldInfo)
-        If MyMsgBox($"确定要删除地图「{World.Name}」吗？" & vbCrLf & vbCrLf &
+        If MyMsgBox($"确定要删除地图「{World.DisplayName}」吗？" & vbCrLf & vbCrLf &
                     "地图文件会从当前版本的 saves 文件夹中彻底删除，无法恢复。", "删除地图", "删除", "取消", IsWarn:=True) <> 1 Then Return
         Try
             ModJavaWorld.JavaWorldDelete(World, Instance)
-            Hint("已删除 " & World.Name, HintType.Green)
+            Hint("已删除 " & World.DisplayName, HintType.Green)
         Catch ex As Exception
             Logger.Error(ex, "删除 Java 版地图失败")
             Hint("删除失败：" & ex.Message, HintType.Red)
