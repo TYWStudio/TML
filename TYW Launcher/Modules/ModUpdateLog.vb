@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 209 '1.1.43 正式版
+                Return ("1.1.43", New String() {
+                    "Java 版版本设置新增「地图管理」页：支持导入 .zip 地图压缩包或地图文件夹、删除地图，并显示地图图标",
+                    "与基岩版地图管理统一入口，地图图标从 level.dat 的 Icon 数据提取，无图标时使用默认地图图标"})
+            Case 210 '1.1.43 快照版
+                Return ("1.1.43 快照版", New String() {
+                    "与正式版同步：Java 版地图管理页（导入、删除、地图图标）"})
+            Case 211 '1.1.43 内测版
+                Return ("1.1.43 内测版", New String() {
+                    "与正式版同源：验证 Java 版地图管理页",
+                    "内测版不提供自动更新"})
             Case 206 '1.1.42 正式版
                 Return ("1.1.42", New String() {
                     "Linux / macOS 版版本选择、版本设置改为与 Windows 一致的主窗口内副页面，不再是独立弹窗",

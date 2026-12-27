@@ -15,12 +15,12 @@ Public Class PageInstanceLeft
 
     Public Sub RefreshModDisabled() Handles Me.Loaded
         Dim IsBedrock As Boolean = Instance IsNot Nothing AndAlso Instance.IsBedrock
-        '基岩版没有 Java 版意义上的「修改」与「导出」，Mod 管理换成资源包 / 行为包管理
+        '基岩版没有 Java 版意义上的「修改」与「导出」，Mod 管理换成资源包 / 行为包管理；地图管理两种版本均可用
         ItemModify.Visibility = If(IsBedrock, Visibility.Collapsed, Visibility.Visible)
         ItemExport.Visibility = If(IsBedrock, Visibility.Collapsed, Visibility.Visible)
         ItemResPack.Visibility = If(IsBedrock, Visibility.Visible, Visibility.Collapsed)
         ItemBehPack.Visibility = If(IsBedrock, Visibility.Visible, Visibility.Collapsed)
-        ItemMap.Visibility = If(IsBedrock, Visibility.Visible, Visibility.Collapsed)
+        ItemMap.Visibility = Visibility.Visible
         If IsBedrock Then
             ItemMod.Visibility = Visibility.Collapsed
             ItemModDisabled.Visibility = Visibility.Collapsed
@@ -37,7 +37,7 @@ Public Class PageInstanceLeft
             Case FormMain.PageSubType.InstanceModify, FormMain.PageSubType.InstanceExport,
                  FormMain.PageSubType.InstanceMod, FormMain.PageSubType.InstanceModDisabled
                 Invalid = IsBedrock
-            Case FormMain.PageSubType.InstanceResPack, FormMain.PageSubType.InstanceBehPack, FormMain.PageSubType.InstanceMap
+            Case FormMain.PageSubType.InstanceResPack, FormMain.PageSubType.InstanceBehPack
                 Invalid = Not IsBedrock
         End Select
         If Invalid Then
@@ -46,6 +46,13 @@ Public Class PageInstanceLeft
                     ItemOverall.Checked = True
                     PageChange(FormMain.PageSubType.InstanceOverall)
                 End Sub)
+        ElseIf PageID = FormMain.PageSubType.InstanceMap AndAlso FrmMain.PageCurrentSub = FormMain.PageSubType.InstanceMap Then
+            '在 Java 版与基岩版之间切换时，若正停在地图管理页，换到对应版本的实现
+            Dim Expected = If(IsBedrock, TryCast(FrmInstanceWorld, MyPageRight), TryCast(FrmInstanceJavaWorld, MyPageRight))
+            If Expected IsNot Nothing AndAlso Not Object.ReferenceEquals(FrmMain.PageRight, Expected) Then
+                PageChangeRun(Expected)
+                TryCast(Expected, IRefreshable)?.Refresh()
+            End If
         End If
     End Sub
 
@@ -93,8 +100,13 @@ Public Class PageInstanceLeft
                 If FrmInstanceBehPack Is Nothing Then FrmInstanceBehPack = New PageInstanceBedrockPack With {.IsBehavior = True}
                 Return FrmInstanceBehPack
             Case FormMain.PageSubType.InstanceMap
-                If FrmInstanceWorld Is Nothing Then FrmInstanceWorld = New PageInstanceBedrockWorld
-                Return FrmInstanceWorld
+                If Instance IsNot Nothing AndAlso Instance.IsBedrock Then
+                    If FrmInstanceWorld Is Nothing Then FrmInstanceWorld = New PageInstanceBedrockWorld
+                    Return FrmInstanceWorld
+                Else
+                    If FrmInstanceJavaWorld Is Nothing Then FrmInstanceJavaWorld = New PageInstanceJavaWorld
+                    Return FrmInstanceJavaWorld
+                End If
             Case Else
                 Throw New Exception("未知的版本设置子页面种类：" & ID)
         End Select
@@ -169,6 +181,7 @@ Public Class PageInstanceLeft
                 ItemBehPack.Checked = True
             Case FormMain.PageSubType.InstanceMap
                 FrmInstanceWorld?.ReloadList()
+                FrmInstanceJavaWorld?.ReloadList()
                 ItemMap.Checked = True
         End Select
     End Sub
