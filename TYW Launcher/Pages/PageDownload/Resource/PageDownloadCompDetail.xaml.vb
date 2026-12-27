@@ -387,6 +387,7 @@ GroupDone:
                     Case ResourceTypes.ResourcePack : Desc = "资源包"
                     Case ResourceTypes.Shader : Desc = "光影包"
                     Case ResourceTypes.DataPack : Desc = "数据包"
+                    Case ResourceTypes.Map : Desc = "地图"
                 End Select
                 '确认默认保存位置
                 Dim DefaultFolder As String = Nothing
@@ -397,6 +398,7 @@ GroupDone:
                         Case ResourceTypes.ResourcePack : SubFolder = "resourcepacks\"
                         Case ResourceTypes.Shader : SubFolder = "shaderpacks\"
                         Case ResourceTypes.DataPack : SubFolder = "" '导航到版本根目录
+                        Case ResourceTypes.Map : SubFolder = "saves\"
                     End Select
                     Dim IsInstanceSuitable As Func(Of McInstance, Boolean) = Nothing
                     '获取资源所需的加载器
@@ -525,7 +527,23 @@ GroupDone:
                     Dim Loader As New LoaderCombo(Of Integer)(LoaderName, Loaders) With {.OnStateChanged =
                     Sub(MyLoader)
                         LoaderStateChangedHintOnly(MyLoader)
-                        If MyLoader.State = LoadState.Finished AndAlso File.ResourceType = ResourceTypes.ModPack Then OpenExplorer(Target)
+                        If MyLoader.State = LoadState.Finished Then
+                            If File.ResourceType = ResourceTypes.ModPack Then
+                                OpenExplorer(Target)
+                            ElseIf File.ResourceType = ResourceTypes.Map Then
+                                '地图压缩包下载完成后自动解压导入到保存目录，方便直接进入游戏游玩
+                                Dim SaveFolder As String = PathUtils.RemoveLastPart(Target)
+                                RunInNewThread(
+                                Sub()
+                                    Dim Result = ModJavaWorld.JavaWorldImportArchivesToFolder({Target}, SaveFolder)
+                                    If Result.Imported > 0 Then
+                                        Hint($"地图已下载并导入到 {If(SaveFolder.ToLower.EndsWith("saves"), "saves 文件夹，进入游戏即可游玩", "下载目录，可复制到游戏版本的 saves 文件夹")}", HintType.Green)
+                                    Else
+                                        Hint("地图已下载，但自动解压失败，可在「版本设置 → 地图管理」中手动导入", HintType.Blue)
+                                    End If
+                                End Sub, "Import Downloaded Map")
+                            End If
+                        End If
                     End Sub}
                     Loader.Start(1)
                     LoaderTaskbarAdd(Loader)

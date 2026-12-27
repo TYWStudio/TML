@@ -72,6 +72,8 @@
             </StackPanel>
         </local:MyCard>
         <StackPanel x:Name="PanContent">
+            <local:MyHint x:Name="HintModrinthMap" Visibility="Collapsed" HasBorder="True" Theme="Blue" Margin="0,0,0,15"
+                          Text="Modrinth 官方 API 暂无独立的地图/世界分类，当前仅显示 CurseForge 的地图；如需在 Modrinth 检索，可将上方来源切换为「Modrinth」。" />
             <local:MyHint x:Name="HintError" HasBorder="True" Text="无法连接到 Modrinth，所以目前仅显示了来自 CurseForge 的内容，搜索结果可能不全。&#xa;请稍后再试，或使用 VPN 改善网络环境。" Theme="Yellow" Margin="0,0,0,15" />
             <local:MyCard x:Name="CardMcMod" Visibility="Collapsed" Margin="0,0,0,15">
                 <StackPanel Margin="20,17">
@@ -80,6 +82,16 @@
                     <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="MC百科是中文 Minecraft 模组资料百科，支持中文名、缩写检索与 Wiki 说明，但不提供统一的文件下载接口。点击「搜索」或下方按钮将在浏览器中打开 MC百科的搜索结果页，你可以在其中查看模组资料与下载来源。" />
                     <Grid Margin="0,18,0,0" Height="35" HorizontalAlignment="Left">
                         <local:MyButton x:Name="BtnOpenMcMod" Text="打开 MC百科搜索" MinWidth="160" Padding="13,0" ColorType="Highlight" />
+                    </Grid>
+                </StackPanel>
+            </local:MyCard>
+            <local:MyCard x:Name="CardModrinthMap" Visibility="Collapsed" Margin="0,0,0,15">
+                <StackPanel Margin="20,17">
+                    <TextBlock FontSize="17" Foreground="{DynamicResource ColorBrush3}" Text="Modrinth 地图检索" Margin="0,0,0,10" />
+                    <Rectangle HorizontalAlignment="Stretch" Height="2" Fill="{DynamicResource ColorBrush3}" />
+                    <TextBlock Margin="0,12,0,0" TextWrapping="Wrap" Text="Modrinth 官方目前没有独立的地图/世界分类，地图类内容通常以整合包或地形 Mod 形式发布，没有统一的地图存档下载接口。点击「搜索」或下方按钮将在浏览器中打开 Modrinth 的整合包检索页；若要下载可直接导入的地图存档，请选择「CurseForge」来源。" />
+                    <Grid Margin="0,18,0,0" Height="35" HorizontalAlignment="Left">
+                        <local:MyButton x:Name="BtnOpenModrinthMap" Text="打开 Modrinth 搜索" MinWidth="160" Padding="13,0" ColorType="Highlight" />
                     </Grid>
                 </StackPanel>
             </local:MyCard>

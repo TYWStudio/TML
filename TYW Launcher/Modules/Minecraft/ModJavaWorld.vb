@@ -175,11 +175,15 @@ Public Module ModJavaWorld
         Return Target
     End Function
 
-    ''' <summary>从 zip 压缩包导入地图。压缩包内可以有一个或多个世界文件夹。返回 (成功数, 失败数)。</summary>
+    ''' <summary>从 zip 压缩包导入地图到指定版本。压缩包内可以有一个或多个世界文件夹。返回 (成功数, 失败数)。</summary>
     Public Function JavaWorldImportArchives(Files As IEnumerable(Of String), Instance As McInstance) As (Imported As Integer, Failed As Integer)
+        Return JavaWorldImportArchivesToFolder(Files, JavaWorldFolder(Instance))
+    End Function
+
+    ''' <summary>从 zip 压缩包导入地图到指定 saves 文件夹。压缩包内可以有一个或多个世界文件夹。返回 (成功数, 失败数)。</summary>
+    Public Function JavaWorldImportArchivesToFolder(Files As IEnumerable(Of String), TargetRoot As String) As (Imported As Integer, Failed As Integer)
         Dim Imported As Integer = 0, Failed As Integer = 0
         Dim Temp As String = PathTemp & "JavaWorldTemp\"
-        Dim TargetRoot As String = JavaWorldFolder(Instance)
         For Each PkgPath In Files
             Try
                 If Directory.Exists(Temp) Then Directory.Delete(Temp, True)

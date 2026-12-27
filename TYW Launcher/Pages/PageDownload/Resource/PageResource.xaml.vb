@@ -56,6 +56,15 @@ Public Class PageResource
             If _Type = Value Then Return
             _Type = Value
             BtnSearchInstallModPack.Visibility = If(Value = ResourceTypes.ModPack, Visibility.Visible, Visibility.Collapsed)
+            '地图只支持 CurseForge 站内下载与 Modrinth 网页检索，隐藏 MC百科来源
+            If Value = ResourceTypes.Map AndAlso ComboSearchSource IsNot Nothing Then
+                For Each Item As MyComboBoxItem In ComboSearchSource.Items.Cast(Of MyComboBoxItem).ToList()
+                    If Item.Tag IsNot Nothing AndAlso Val(Item.Tag.ToString()) = 4 Then
+                        ComboSearchSource.Items.Remove(Item)
+                        Exit For
+                    End If
+                Next
+            End If
         End Set
     End Property
     Private _Type As ResourceTypes = -1
@@ -109,6 +118,7 @@ Public Class PageResource
         '加载器初始化
         If IsFirstLoaded Then Return
         IsFirstLoaded = True
+        UpdateSourceCards()
         CType(Parent, MyPageRight).PageLoaderInit(Load, PanLoad, PanContent, PanAlways, Loader, AddressOf Load_OnFinish, AddressOf LoaderInput)
         '将最高 Drop 加入筛选
         If AllDrops IsNot Nothing AndAlso AllDrops.First > 250 Then
@@ -127,7 +137,9 @@ Public Class PageResource
             .GameVersion = GameVersion
             .Tag = ComboSearchTag.SelectedItem.Tag
             .ModLoaders = If(PageType = ResourceTypes.Mod, Val(ComboSearchLoader.SelectedItem.Tag), ModLoaders.None)
-            .Sources = If(IsMcModSource(), ResourcePlatforms.Any, CType(Val(ComboSearchSource.SelectedItem.Tag), ResourcePlatforms))
+            .Sources = If(IsMcModSource(), ResourcePlatforms.Any,
+                          If(PageType = ResourceTypes.Map, ResourcePlatforms.CurseForge,
+                             CType(Val(ComboSearchSource.SelectedItem.Tag), ResourcePlatforms)))
         End With
         Return Request
     End Function
@@ -225,6 +237,10 @@ Public Class PageResource
             OpenMcModSearch()
             Return
         End If
+        If IsModrinthMapSource() Then
+            OpenModrinthMapSearch()
+            Return
+        End If
         Page = 0
         If Loader.ShouldStart(LoaderInput()) Then Storage = New ResourceSearcher.SearchResult '避免连续搜索两次导致 ProjectStorage 引用丢失（#1311）
         Loader.Start()
@@ -240,11 +256,45 @@ Public Class PageResource
         Return Val(Selected.Tag.ToString()) = 4
     End Function
 
+    Private Function IsModrinthMapSource() As Boolean
+        If PageType <> ResourceTypes.Map Then Return False
+        Dim Selected = TryCast(ComboSearchSource.SelectedItem, MyComboBoxItem)
+        If Selected Is Nothing OrElse Selected.Tag Is Nothing Then Return False
+        Return Val(Selected.Tag.ToString()) = 2
+    End Function
+
     Private Sub ComboSearchSource_SelectionChanged(sender As Object, e As System.Windows.Controls.SelectionChangedEventArgs) Handles ComboSearchSource.SelectionChanged
+        UpdateSourceCards()
+    End Sub
+
+    Private Sub UpdateSourceCards()
+        If ComboSearchSource Is Nothing Then Return
         Dim ShowMcMod As Boolean = IsMcModSource()
+        Dim ShowModrinthMap As Boolean = IsModrinthMapSource()
+        Dim HideResults As Boolean = ShowMcMod OrElse ShowModrinthMap
         CardMcMod.Visibility = If(ShowMcMod, Visibility.Visible, Visibility.Collapsed)
-        CardProjects.Visibility = If(ShowMcMod, Visibility.Collapsed, Visibility.Visible)
-        CardPages.Visibility = If(ShowMcMod, Visibility.Collapsed, Visibility.Visible)
+        CardModrinthMap.Visibility = If(ShowModrinthMap, Visibility.Visible, Visibility.Collapsed)
+        CardProjects.Visibility = If(HideResults, Visibility.Collapsed, Visibility.Visible)
+        CardPages.Visibility = If(HideResults, Visibility.Collapsed, Visibility.Visible)
+        HintError.Visibility = If(HideResults OrElse Storage.ErrorMessage Is Nothing, Visibility.Collapsed, Visibility.Visible)
+        HintModrinthMap.Visibility = If(PageType = ResourceTypes.Map AndAlso Not HideResults, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    Private Sub BtnOpenModrinthMap_Click(sender As Object, e As RoutedEventArgs) Handles BtnOpenModrinthMap.Click
+        OpenModrinthMapSearch()
+    End Sub
+
+    Private Sub OpenModrinthMapSearch()
+        Dim Key As String = TextSearchName.Text.Trim()
+        Dim Address As String = If(String.IsNullOrEmpty(Key), "https://modrinth.com/modpacks",
+                                   "https://modrinth.com/modpacks?q=" & StringUtils.UrlEscape(Key))
+        Try
+            OpenWebsite(Address)
+            Hint($"已打开 Modrinth 搜索：{If(String.IsNullOrEmpty(Key), "整合包/地图", Key)}", HintType.Blue)
+        Catch ex As Exception
+            Logger.Error(ex, "打开 Modrinth 搜索失败：" & Address)
+            Hint("打开 Modrinth 搜索失败：" & ex.Message, HintType.Red)
+        End Try
     End Sub
 
     Private Sub BtnOpenMcMod_Click(sender As Object, e As RoutedEventArgs) Handles BtnOpenMcMod.Click

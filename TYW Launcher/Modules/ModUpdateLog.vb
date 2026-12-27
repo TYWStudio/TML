@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 215 '1.1.45 正式版
+                Return ("1.1.45", New String() {
+                    "下载页新增「地图」分类：可搜索并下载 CurseForge 的 Minecraft 地图，下载后自动解压导入到当前版本的 saves 文件夹",
+                    "地图来源同时提供 Modrinth 检索入口（Modrinth 官方暂无独立地图存档分类，可跳转网页检索整合包类地图）"})
+            Case 216 '1.1.45 快照版
+                Return ("1.1.45 快照版", New String() {
+                    "与正式版同步：下载页新增地图分类与地图下载、自动导入功能"})
+            Case 217 '1.1.45 内测版
+                Return ("1.1.45 内测版", New String() {
+                    "与正式版同源：验证地图下载与自动导入功能",
+                    "内测版不提供自动更新"})
             Case 212 '1.1.44 正式版
                 Return ("1.1.44", New String() {
                     "Java 版地图管理：地图名称中的 § 颜色与格式代码自动转换为彩色显示，不再显示乱码",

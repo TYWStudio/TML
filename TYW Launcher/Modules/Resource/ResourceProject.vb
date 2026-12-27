@@ -173,6 +173,8 @@ Public Class ResourceProject
                     Types = ResourceTypes.ResourcePack
                 ElseIf Website.Contains("/shaders/") Then
                     Types = ResourceTypes.Shader
+                ElseIf Website.Contains("/worlds/") OrElse Website.Contains("/maps/") Then
+                    Types = ResourceTypes.Map
                 Else
                     Types = ResourceTypes.DataPack
                 End If
@@ -294,6 +296,7 @@ Public Class ResourceProject
                     Case "modpack" : Types = ResourceTypes.ModPack
                     Case "resourcepack" : Types = ResourceTypes.ResourcePack
                     Case "shader" : Types = ResourceTypes.Shader
+                    Case "world" : Types = ResourceTypes.Map
                     Case Else : Types = ResourceTypes.Mod 'Modrinth 将数据包标为 Mod，但 categories 字段里有 datapack
                 End Select
                 'Tags & ModLoaders
