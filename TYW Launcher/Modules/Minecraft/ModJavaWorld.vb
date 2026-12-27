@@ -220,7 +220,7 @@ Public Module ModJavaWorld
             Data = Bytes
         End Sub
 
-        Private Function ReadByte() As Byte
+        Friend Function ReadByte() As Byte
             If Pos >= Data.Length Then Throw New EndOfStreamException("NBT 数据不完整")
             Dim B = Data(Pos)
             Pos += 1
@@ -247,7 +247,7 @@ Public Module ModJavaWorld
             Pos += CInt(Len)
         End Sub
 
-        Private Function ReadString() As String
+        Friend Function ReadString() As String
             Dim Len = CInt(ReadUInt16())
             If Pos + Len > Data.Length Then Throw New EndOfStreamException("NBT 字符串不完整")
             Dim Result = Encoding.UTF8.GetString(Data, Pos, Len)
