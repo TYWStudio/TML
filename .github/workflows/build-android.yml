@@ -123,6 +123,7 @@ jobs:
       # 构建直接挂在该应用下（不属于任何分支项目 = 各处平台共用一处，不占分类）。
       - name: Upload to download site (tag only)
         if: needs.plan.outputs.publish == 'true'
+        continue-on-error: true
         env:
           TYW_UPLOAD_KEY: ${{ secrets.TYW_UPLOAD_KEY }}
           TYW_UPLOAD_URL: ${{ secrets.TYW_UPLOAD_URL }}
