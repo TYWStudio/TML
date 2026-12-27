@@ -39,8 +39,8 @@ Public Class PageResource
         Set(Value As String)
             If _TypeNameSpaced = Value Then Return
             _TypeNameSpaced = Value
-            PanAlways.Title = $"搜索{Value}"
-            Load.Text = $"正在获取{Value}列表"
+            If PanAlways IsNot Nothing Then PanAlways.Title = $"搜索{Value}"
+            If Load IsNot Nothing Then Load.Text = $"正在获取{Value}列表"
         End Set
     End Property
     Private _TypeNameSpaced As String = ""
@@ -55,19 +55,28 @@ Public Class PageResource
         Set(Value As ResourceTypes)
             If _Type = Value Then Return
             _Type = Value
-            BtnSearchInstallModPack.Visibility = If(Value = ResourceTypes.ModPack, Visibility.Visible, Visibility.Collapsed)
-            '地图只支持 CurseForge 站内下载与 Modrinth 网页检索，隐藏 MC百科来源
-            If Value = ResourceTypes.Map AndAlso ComboSearchSource IsNot Nothing Then
-                For Each Item As MyComboBoxItem In ComboSearchSource.Items.Cast(Of MyComboBoxItem).ToList()
-                    If Item.Tag IsNot Nothing AndAlso Val(Item.Tag.ToString()) = 4 Then
-                        ComboSearchSource.Items.Remove(Item)
-                        Exit For
-                    End If
-                Next
-            End If
+            ApplyPageType()
         End Set
     End Property
     Private _Type As ResourceTypes = -1
+
+    ''' <summary>
+    ''' 将 PageType 应用到控件。XAML 属性可能在子控件创建前设置，因此需要在 Loaded 时补调用一次。
+    ''' </summary>
+    Private Sub ApplyPageType()
+        If BtnSearchInstallModPack IsNot Nothing Then
+            BtnSearchInstallModPack.Visibility = If(_Type = ResourceTypes.ModPack, Visibility.Visible, Visibility.Collapsed)
+        End If
+        '地图只支持 CurseForge 站内下载与 Modrinth 网页检索，隐藏 MC百科来源
+        If _Type = ResourceTypes.Map AndAlso ComboSearchSource IsNot Nothing Then
+            For Each Item As MyComboBoxItem In ComboSearchSource.Items.OfType(Of MyComboBoxItem).ToList()
+                If Item.Tag IsNot Nothing AndAlso Val(Item.Tag.ToString()) = 4 Then
+                    ComboSearchSource.Items.Remove(Item)
+                    Exit For
+                End If
+            Next
+        End If
+    End Sub
 
 #End Region
 
@@ -118,6 +127,12 @@ Public Class PageResource
         '加载器初始化
         If IsFirstLoaded Then Return
         IsFirstLoaded = True
+        '补齐 XAML 属性设置阶段可能尚未应用到控件的状态
+        If _TypeNameSpaced <> "" Then
+            PanAlways.Title = $"搜索{_TypeNameSpaced}"
+            Load.Text = $"正在获取{_TypeNameSpaced}列表"
+        End If
+        ApplyPageType()
         UpdateSourceCards()
         CType(Parent, MyPageRight).PageLoaderInit(Load, PanLoad, PanContent, PanAlways, Loader, AddressOf Load_OnFinish, AddressOf LoaderInput)
         '将最高 Drop 加入筛选
@@ -268,7 +283,11 @@ Public Class PageResource
     End Sub
 
     Private Sub UpdateSourceCards()
-        If ComboSearchSource Is Nothing Then Return
+        'XAML 加载期间 ComboSearchSource 的 IsSelected 会立即触发 SelectionChanged，
+        '此时后续卡片/提示控件可能尚未实例化，需跳过，统一由 PageResource_Loaded 补刷。
+        If ComboSearchSource Is Nothing OrElse CardMcMod Is Nothing OrElse CardModrinthMap Is Nothing OrElse
+           CardProjects Is Nothing OrElse CardPages Is Nothing OrElse HintError Is Nothing OrElse
+           HintModrinthMap Is Nothing Then Return
         Dim ShowMcMod As Boolean = IsMcModSource()
         Dim ShowModrinthMap As Boolean = IsModrinthMapSource()
         Dim HideResults As Boolean = ShowMcMod OrElse ShowModrinthMap
@@ -276,7 +295,7 @@ Public Class PageResource
         CardModrinthMap.Visibility = If(ShowModrinthMap, Visibility.Visible, Visibility.Collapsed)
         CardProjects.Visibility = If(HideResults, Visibility.Collapsed, Visibility.Visible)
         CardPages.Visibility = If(HideResults, Visibility.Collapsed, Visibility.Visible)
-        HintError.Visibility = If(HideResults OrElse Storage.ErrorMessage Is Nothing, Visibility.Collapsed, Visibility.Visible)
+        HintError.Visibility = If(HideResults OrElse Storage Is Nothing OrElse Storage.ErrorMessage Is Nothing, Visibility.Collapsed, Visibility.Visible)
         HintModrinthMap.Visibility = If(PageType = ResourceTypes.Map AndAlso Not HideResults, Visibility.Visible, Visibility.Collapsed)
     End Sub
 

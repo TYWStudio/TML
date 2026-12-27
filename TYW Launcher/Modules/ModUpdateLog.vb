@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 218 '1.1.46 正式版
+                Return ("1.1.46", New String() {
+                    "修复下载页全部资源分类在初始化时因下拉框选中事件触发过早导致的崩溃（切换地图等分类时出现「未将对象引用设置到对象的实例」）",
+                    "修复地图分类来源筛选中 MC百科入口未正确隐藏的问题"})
+            Case 219 '1.1.46 快照版
+                Return ("1.1.46 快照版", New String() {
+                    "与正式版同步：修复下载页资源分类初始化崩溃"})
+            Case 220 '1.1.46 内测版
+                Return ("1.1.46 内测版", New String() {
+                    "与正式版同源：验证下载页初始化崩溃修复",
+                    "内测版不提供自动更新"})
             Case 215 '1.1.45 正式版
                 Return ("1.1.45", New String() {
                     "下载页新增「地图」分类：可搜索并下载 CurseForge 的 Minecraft 地图，下载后自动解压导入到当前版本的 saves 文件夹",

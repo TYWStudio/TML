@@ -62,9 +62,9 @@ Public Module ModApp
     Public ReadOnly Property VersionBaseName As String
         Get
             Select Case Channel
-                Case LauncherChannel.Snapshot : Return "1.1.45-snapshot"
-                Case LauncherChannel.Beta : Return "1.1.45-beta"
-                Case Else : Return "1.1.45"
+                Case LauncherChannel.Snapshot : Return "1.1.46-snapshot"
+                Case LauncherChannel.Beta : Return "1.1.46-beta"
+                Case Else : Return "1.1.46"
             End Select
         End Get
     End Property
