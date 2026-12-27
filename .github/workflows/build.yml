@@ -43,7 +43,7 @@ jobs:
         run: python3 scripts/release_meta.py --platform windows --channel "${{ github.event.inputs.channel || 'auto' }}"
 
   build:
-    name: Windows ${{ matrix.configuration }}
+    name: Windows ${{ matrix.configuration }} (${{ matrix.arch }})
     needs: plan
     runs-on: windows-latest
     strategy:
