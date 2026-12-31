@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 227 '1.1.49 正式版
+                Return ("1.1.49", New String() {
+                    "修复 Java 版地图 §k 混淆动画因弱引用写法失效、变成静止英文乱码的问题",
+                    "带 § 代码的地图名改用内置 Minecraft 风格像素字体（含简体中文，SIL OFL 1.1）与游戏同款 1px 黑色阴影渲染，§e/§f 等浅色在浅色主题下也清晰可见"})
+            Case 228 '1.1.49 快照版
+                Return ("1.1.49 快照版", New String() {
+                    "与正式版同步：§k 动态混淆修复与 Minecraft 像素字体渲染"})
+            Case 229 '1.1.49 内测版
+                Return ("1.1.49 内测版", New String() {
+                    "与正式版同源：验证像素字体与 §k 动画",
+                    "内测版不提供自动更新"})
             Case 224 '1.1.48 正式版
                 Return ("1.1.48", New String() {
                     "修复 TML 导出的自带启动器整合包（外层 zip 内含 modpack.mrpack / modpack.zip）无法直接解析的问题：现在会自动识别并直接安装内嵌整合包，不再要求选择空文件夹或换用附带启动器"})

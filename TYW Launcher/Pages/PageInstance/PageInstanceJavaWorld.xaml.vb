@@ -75,6 +75,13 @@ Public Class PageInstanceJavaWorld
                 .Height = 48,
                 .Logo = If(World.Icon, DefaultMapLogo)
             }
+            '含 § 代码的地图名使用 Minecraft 风格像素字体与游戏同款 1px 黑色阴影，贴近游戏内显示效果
+            If World.Name IsNot Nothing AndAlso World.Name.Contains("§"c) Then
+                Item.TitleFontFamily = ModJavaWorld.MinecraftFont
+                Item.TitleFontSize = 12
+                Item.TitleFontWeight = FontWeights.Normal
+                Item.TitleEffect = ModJavaWorld.MinecraftTitleShadow()
+            End If
             '将 § 颜色及 §k/§l/§m/§n/§o/§r 格式代码完整渲染（§k 动态混淆，不显示原始 § 字符）
             Item.Inlines.Clear()
             For Each TxtRun In ModJavaWorld.MinecraftRuns(World.Name)

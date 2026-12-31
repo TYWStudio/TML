@@ -169,6 +169,48 @@ Public Class MyListItem
             Return LabTitle.Inlines
         End Get
     End Property
+
+    '标题自定义字体 / 字号 / 文字效果（用于 § 格式化名称的 Minecraft 像素字体与阴影）
+    Public Property TitleFontFamily As FontFamily
+        Get
+            Return LabTitle.FontFamily
+        End Get
+        Set(value As FontFamily)
+            If value Is Nothing Then
+                LabTitle.ClearValue(FrameworkElement.FontFamilyProperty)
+            Else
+                LabTitle.FontFamily = value
+            End If
+        End Set
+    End Property
+
+    Public Property TitleFontSize As Double
+        Get
+            Return LabTitle.FontSize
+        End Get
+        Set(value As Double)
+            LabTitle.FontSize = value
+        End Set
+    End Property
+
+    Public Property TitleFontWeight As FontWeight
+        Get
+            Return LabTitle.FontWeight
+        End Get
+        Set(value As FontWeight)
+            LabTitle.FontWeight = value
+        End Set
+    End Property
+
+    Public Property TitleEffect As System.Windows.Media.Effects.Effect
+        Get
+            Return LabTitle.Effect
+        End Get
+        Set(value As System.Windows.Media.Effects.Effect)
+            LabTitle.Effect = value
+        End Set
+    End Property
+
     Public Property Title As String
         Get
             Return GetValue(TitleProperty)

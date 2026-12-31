@@ -607,16 +607,34 @@ Public Module ModJavaWorld
         End If
     End Sub
 
-#Region "§k 混淆（随机乱码）动态渲染"
+#Region "§k 混淆（随机乱码）动态渲染与 Minecraft 像素字体"
+
+    ''' <summary>Minecraft 风格像素字体（Ark Pixel 12px Mono zh-Hans，SIL OFL 1.1，含简体中文），用于渲染带 § 代码的名称。</summary>
+    Private CachedMinecraftFont As FontFamily = Nothing
+    Public ReadOnly Property MinecraftFont As FontFamily
+        Get
+            If CachedMinecraftFont Is Nothing Then
+                CachedMinecraftFont = New FontFamily("pack://application:,,,/Resources/#Ark Pixel 12px Mono zh-Hans")
+            End If
+            Return CachedMinecraftFont
+        End Get
+    End Property
+
+    ''' <summary>游戏同款 1px 右下黑色文字阴影，让 §e/§f 等浅色在浅色主题下也清晰可读。</summary>
+    Public Function MinecraftTitleShadow() As System.Windows.Media.Effects.Effect
+        Return New System.Windows.Media.Effects.DropShadowEffect With {
+            .Color = Colors.Black, .BlurRadius = 0, .ShadowDepth = 1, .Direction = 45, .Opacity = 0.85}
+    End Function
 
     Private Const ObfuscateChars As String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&()*+,-./:;<=>?@[]^_{|}~"
     Private ReadOnly ObfuscateRandom As New Random()
-    Private ReadOnly ObfuscateEntries As New List(Of WeakReference)
+    '列表强引用条目，条目仅弱引用 Run，避免条目本身被 GC 回收导致 §k 动画静止
+    Private ReadOnly ObfuscateEntries As New List(Of ObfuscateEntry)
     Private ObfuscateTimer As DispatcherTimer = Nothing
 
     Private Class ObfuscateEntry
         Public Source As String = ""
-        Public Target As Run = Nothing
+        Public Target As WeakReference(Of Run) = Nothing
     End Class
 
     Private Function ObfuscateText(Source As String) As String
@@ -628,9 +646,9 @@ Public Module ModJavaWorld
     End Function
 
     Private Sub RegisterObfuscated(Target As Run, Source As String)
-        ObfuscateEntries.Add(New WeakReference(New ObfuscateEntry With {.Source = Source, .Target = Target}))
+        ObfuscateEntries.Add(New ObfuscateEntry With {.Source = Source, .Target = New WeakReference(Of Run)(Target)})
         If ObfuscateTimer Is Nothing Then
-            ObfuscateTimer = New DispatcherTimer(DispatcherPriority.Background) With {.Interval = TimeSpan.FromMilliseconds(120)}
+            ObfuscateTimer = New DispatcherTimer(DispatcherPriority.Background) With {.Interval = TimeSpan.FromMilliseconds(100)}
             AddHandler ObfuscateTimer.Tick, AddressOf ObfuscateTick
             ObfuscateTimer.Start()
         End If
@@ -638,11 +656,12 @@ Public Module ModJavaWorld
 
     Private Sub ObfuscateTick(sender As Object, e As EventArgs)
         For I = ObfuscateEntries.Count - 1 To 0 Step -1
-            Dim Entry = TryCast(ObfuscateEntries(I).Target, ObfuscateEntry)
-            If Entry Is Nothing OrElse Entry.Target Is Nothing OrElse Entry.Target.Parent Is Nothing Then
+            Dim Entry = ObfuscateEntries(I)
+            Dim RunObj As Run = Nothing
+            If Not Entry.Target.TryGetTarget(RunObj) OrElse RunObj.Parent Is Nothing Then
                 ObfuscateEntries.RemoveAt(I)
             Else
-                Entry.Target.Text = ObfuscateText(Entry.Source)
+                RunObj.Text = ObfuscateText(Entry.Source)
             End If
         Next
         If ObfuscateEntries.Count = 0 AndAlso ObfuscateTimer IsNot Nothing Then
