@@ -961,6 +961,11 @@ Public Class FormMain
     Private Sub FileDrag(FilePathList As IEnumerable(Of String))
         RunInNewThread(
         Sub()
+            'Java 版地图页优先接管地图 .zip / 地图文件夹拖入（管理员权限下 DragHelper 绕过 WPF 拖拽路由）
+            If PageCurrent = PageType.InstanceSetup AndAlso PageCurrentSub = PageSubType.InstanceMap AndAlso
+               FrmInstanceJavaWorld IsNot Nothing AndAlso FrmInstanceJavaWorld.HandleFileDrop(FilePathList) Then
+                Return
+            End If
             Dim FilePath As String = FilePathList.First
             Logger.Warn($"接受文件拖拽：{FilePath}{If(FilePathList.Any, $" 等 {FilePathList.Count} 个文件", "")}")
             '基础检查

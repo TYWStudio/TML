@@ -7,6 +7,18 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 239 '1.1.53 正式版
+                Return ("1.1.53", New String() {
+                    "Java 版地图管理页支持直接拖入地图：.zip 地图压缩包与包含 level.dat 的地图文件夹，可多选、混拖",
+                    "拖入时自动识别地图数据并显示拖放提示，非地图文件仍按原有整合包 / Mod 拖放逻辑处理",
+                    "拖入单个地图时沿用自定义命名弹窗，并通过右下角任务提示、实时进度、成功提示与自动刷新完成导入"})
+            Case 240 '1.1.53 快照版
+                Return ("1.1.53 快照版", New String() {
+                    "与正式版同步：地图管理页支持拖入 zip / 文件夹导入"})
+            Case 241 '1.1.53 内测版
+                Return ("1.1.53 内测版", New String() {
+                    "与正式版同源：验证地图拖入导入与管理员权限拖放兼容",
+                    "内测版不提供自动更新"})
             Case 236 '1.1.52 正式版
                 Return ("1.1.52", New String() {
                     "设置 - 其他 - 启动器中新增「允许多开」复选框，勾选后可同时运行多个启动器进程（重启后生效）",

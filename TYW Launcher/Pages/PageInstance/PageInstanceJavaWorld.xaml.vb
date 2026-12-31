@@ -15,10 +15,11 @@ Public Class PageInstanceJavaWorld
         AniControlEnabled += 1
         Try
         LabNote.Text = "这些地图存放在当前版本的 saves 文件夹中，只对该版本生效（若开启版本隔离则与其他版本相互独立）。" & vbCrLf &
-                       "可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹（单地图导入时可自定义名称，支持 § 颜色与格式代码），也可以把地图导出为 .zip 备份并查看实时进度；搜索支持地图名、文件夹、路径、版本、大小与日期，地图名称中的 §0-§f 颜色及 §k/§l/§m/§n/§o/§r 格式代码会自动渲染，图标取自 level.dat 中的 Icon 数据。"
+                       "可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹，也可以直接把压缩包或文件夹拖进本页面导入（单地图导入时可自定义名称，支持 § 颜色与格式代码）；还可以把地图导出为 .zip 备份并查看实时进度；搜索支持地图名、文件夹、路径、版本、大小与日期，地图名称中的 §0-§f 颜色及 §k/§l/§m/§n/§o/§r 格式代码会自动渲染，图标取自 level.dat 中的 Icon 数据。"
         Finally
             AniControlEnabled -= 1
         End Try
+        SetupDragDrop()
         ReloadList()
     End Sub
 
@@ -60,7 +61,7 @@ Public Class PageInstanceJavaWorld
             PanEmpty.Visibility = Visibility.Visible
             LabEmptyTitle.Text = If(String.IsNullOrWhiteSpace(Keyword), "尚未导入地图", "没有找到匹配的地图")
             LabEmptyDesc.Text = If(String.IsNullOrWhiteSpace(Keyword),
-                                   "你可以导入 .zip 格式的地图压缩包，或直接导入包含 level.dat 的地图文件夹，导入后会出现在游戏的「世界」列表里。",
+                                   "你可以导入 .zip 格式的地图压缩包，或直接导入包含 level.dat 的地图文件夹，也可以直接把它们拖进本页面；导入后会出现在游戏的「世界」列表里。",
                                    "试试其他关键词，或清空搜索框以显示全部地图。搜索范围包括地图名称、文件夹名、路径、游戏版本、大小与最后游玩时间。")
             LabSearchCount.Text = If(AllWorlds.Count = 0, "", $"0 / {AllWorlds.Count}")
             Return
@@ -226,18 +227,29 @@ Public Class PageInstanceJavaWorld
     End Sub
 
     ''' <summary>启动地图导入任务：右下角任务提示 + 任务管理页实时进度，完成后提示成功并刷新页面。</summary>
-    Private Sub StartImportTask(LoaderName As String, Sources As String(), IsArchive As Boolean, NewName As String)
+    ''' <param name="Archives">待导入的 .zip 地图压缩包</param>
+    ''' <param name="Folders">待导入的地图文件夹</param>
+    Private Sub StartImportTask(LoaderName As String, Archives As String(), Folders As String(), NewName As String)
         Dim TargetInstance = Instance
+        Dim ArchiveCount As Integer = If(Archives Is Nothing, 0, Archives.Length)
+        Dim FolderCount As Integer = If(Folders Is Nothing, 0, Folders.Length)
+        Dim TotalCount As Double = Math.Max(1, ArchiveCount + FolderCount)
         ImportLastResult = (0, 0)
         Dim ImportTask As New LoaderTask(Of Object, Object)(LoaderName,
             Sub(Task As LoaderTask(Of Object, Object))
                 Dim ProgressCb As Action(Of Double) = Sub(P) Task.Progress = P
                 Dim CancelCb As Func(Of Boolean) = Function() Task.State = LoadState.Canceled
-                If IsArchive Then
-                    ImportLastResult = ModJavaWorld.JavaWorldImportArchives(Sources, TargetInstance, NewName, ProgressCb, CancelCb)
-                Else
-                    ImportLastResult = ModJavaWorld.JavaWorldImportFolders(Sources, TargetInstance, NewName, ProgressCb, CancelCb)
+                Dim ArchiveResult As (Imported As Integer, Failed As Integer) = (0, 0)
+                Dim FolderResult As (Imported As Integer, Failed As Integer) = (0, 0)
+                If ArchiveCount > 0 Then
+                    ArchiveResult = ModJavaWorld.JavaWorldImportArchives(Archives, TargetInstance, NewName,
+                        Sub(P) ProgressCb(P * ArchiveCount / TotalCount), CancelCb)
                 End If
+                If FolderCount > 0 Then
+                    FolderResult = ModJavaWorld.JavaWorldImportFolders(Folders, TargetInstance, If(ArchiveCount > 0, Nothing, NewName),
+                        Sub(P) ProgressCb((ArchiveCount + P * FolderCount) / TotalCount), CancelCb)
+                End If
+                ImportLastResult = (ArchiveResult.Imported + FolderResult.Imported, ArchiveResult.Failed + FolderResult.Failed)
                 If ImportLastResult.Imported = 0 AndAlso ImportLastResult.Failed > 0 Then
                     Throw New Exception("导入失败，请查看日志了解具体原因")
                 End If
@@ -261,7 +273,7 @@ Public Class PageInstanceJavaWorld
             NewName = AskImportName(FileList(0), True, ShouldImport)
             If Not ShouldImport Then Return
         End If
-        StartImportTask("导入地图：" & IO.Path.GetFileName(FileList(0)) & If(FileList.Length > 1, $" 等 {FileList.Length} 个", ""), FileList, True, NewName)
+        StartImportTask("导入地图：" & IO.Path.GetFileName(FileList(0)) & If(FileList.Length > 1, $" 等 {FileList.Length} 个", ""), FileList, Nothing, NewName)
     End Sub
 
     Private Sub BtnImportFolder_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnImportFolder.Click, BtnHintImportFolder.Click
@@ -274,7 +286,7 @@ Public Class PageInstanceJavaWorld
             NewName = AskImportName(FolderList(0), False, ShouldImport)
             If Not ShouldImport Then Return
         End If
-        StartImportTask("导入地图：" & IO.Path.GetFileName(FolderList(0).TrimEnd("\"c)) & If(FolderList.Length > 1, $" 等 {FolderList.Length} 个", ""), FolderList, False, NewName)
+        StartImportTask("导入地图：" & IO.Path.GetFileName(FolderList(0).TrimEnd("\"c)) & If(FolderList.Length > 1, $" 等 {FolderList.Length} 个", ""), Nothing, FolderList, NewName)
     End Sub
 
     Private Sub BtnRefresh_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnRefresh.Click
@@ -284,5 +296,176 @@ Public Class PageInstanceJavaWorld
     Public Sub Refresh() Implements IRefreshable.Refresh
         ReloadList()
     End Sub
+
+#Region "拖拽导入"
+
+    Private IsDragDropSetup As Boolean = False
+    '拖拽过程中 DragOver 会频繁触发，缓存每个来源的探测结果避免反复解压 zip
+    Private ReadOnly DropProbeCache As New Dictionary(Of String, Boolean)(StringComparer.OrdinalIgnoreCase)
+
+    '用 FindName 取提示层，不直接依赖 XAML 生成的字段（离线兜底编译时用的是预生成 g.vb）
+    Private _dropHint As Border = Nothing
+    Private ReadOnly Property DropHint As Border
+        Get
+            If _dropHint Is Nothing Then _dropHint = TryCast(FindName("PanDropHint"), Border)
+            Return _dropHint
+        End Get
+    End Property
+
+    Private Sub SetDropHint(Visible As Boolean)
+        If DropHint Is Nothing Then Return
+        DropHint.Visibility = If(Visible, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    Private Sub SetupDragDrop()
+        If IsDragDropSetup Then Return
+        IsDragDropSetup = True
+        '窗口级 FormMain 也注册了拖放（DragEnter/DragOver 带 handledEventsToo:=True）。
+        '这里先处理并把 e.Handled 置为 True、Effects 设为 Copy，窗口的 HandleDrag 会直接放行；
+        'Drop 是普通 Handles，Handled=True 后不会再落到 FileDrag 里被当成整合包/Mod 安装。
+        System.Windows.DragDrop.AddDragEnterHandler(Me, New System.Windows.DragEventHandler(AddressOf World_DragEnter))
+        System.Windows.DragDrop.AddDragOverHandler(Me, New System.Windows.DragEventHandler(AddressOf World_DragOver))
+        System.Windows.DragDrop.AddDragLeaveHandler(Me, New System.Windows.DragEventHandler(AddressOf World_DragLeave))
+        System.Windows.DragDrop.AddDropHandler(Me, New System.Windows.DragEventHandler(AddressOf World_Drop))
+    End Sub
+
+    Private Shared Function GetDropFiles(Data As System.Windows.IDataObject) As String()
+        Try
+            If Data Is Nothing OrElse Not Data.GetDataPresent(System.Windows.DataFormats.FileDrop) Then Return Nothing
+            Return TryCast(Data.GetData(System.Windows.DataFormats.FileDrop), String())
+        Catch ex As Exception
+            Logger.Warn(ex, "读取拖入的地图文件失败")
+            Return Nothing
+        End Try
+    End Function
+
+    Private Function CachedProbe(Source As String, Probe As Func(Of Boolean)) As Boolean
+        Dim Key As String = Source
+        Try
+            If IO.Directory.Exists(Source) Then
+                Key &= "|D|" & IO.Directory.GetLastWriteTimeUtc(Source).Ticks.ToString()
+            Else
+                Dim F As New IO.FileInfo(Source)
+                Key &= "|F|" & F.Length.ToString() & "|" & F.LastWriteTimeUtc.Ticks.ToString()
+            End If
+        Catch
+        End Try
+        SyncLock DropProbeCache
+            If DropProbeCache.Count > 200 Then DropProbeCache.Clear()
+            Dim Result As Boolean
+            If Not DropProbeCache.TryGetValue(Key, Result) Then
+                Try
+                    Result = Probe()
+                Catch ex As Exception
+                    Logger.Warn(ex, "探测拖入的地图失败：" & Source)
+                    Result = False
+                End Try
+                DropProbeCache(Key) = Result
+            End If
+            Return Result
+        End SyncLock
+    End Function
+
+    Private Function IsWorldArchive(Source As String) As Boolean
+        If String.IsNullOrWhiteSpace(Source) Then Return False
+        If Not String.Equals(IO.Path.GetExtension(Source), ".zip", StringComparison.OrdinalIgnoreCase) Then Return False
+        If Not IO.File.Exists(Source) Then Return False
+        Return CachedProbe(Source,
+                           Function()
+                               Dim Probe = ModJavaWorld.JavaWorldProbeImport(Source, True)
+                               Return Probe.WorldCount > 0
+                           End Function)
+    End Function
+
+    Private Function IsWorldFolder(Source As String) As Boolean
+        If String.IsNullOrWhiteSpace(Source) Then Return False
+        If Not IO.Directory.Exists(Source) Then Return False
+        Return CachedProbe(Source,
+                           Function()
+                               Dim Probe = ModJavaWorld.JavaWorldProbeImport(Source, False)
+                               Return Probe.WorldCount > 0
+                           End Function)
+    End Function
+
+    Private Sub SplitWorldDrops(Files As String(), ByRef Archives As List(Of String), ByRef Folders As List(Of String))
+        Archives = New List(Of String)()
+        Folders = New List(Of String)()
+        If Files Is Nothing Then Return
+        For Each Source In Files
+            If String.IsNullOrWhiteSpace(Source) Then Continue For
+            If IsWorldArchive(Source) Then
+                Archives.Add(Source)
+            ElseIf IsWorldFolder(Source) Then
+                Folders.Add(Source)
+            End If
+        Next
+    End Sub
+
+    Private Sub World_DragEnter(sender As Object, e As System.Windows.DragEventArgs)
+        World_DragOver(sender, e)
+    End Sub
+
+    Private Sub World_DragOver(sender As Object, e As System.Windows.DragEventArgs)
+        Dim Archives As List(Of String) = Nothing, Folders As List(Of String) = Nothing
+        SplitWorldDrops(GetDropFiles(e.Data), Archives, Folders)
+        If Archives.Count > 0 OrElse Folders.Count > 0 Then
+            e.Effects = System.Windows.DragDropEffects.Copy
+            SetDropHint(True)
+        Else
+            '不是地图文件时不拦截，交还窗口按整合包/Mod/拓展等原有拖放逻辑处理
+            e.Effects = System.Windows.DragDropEffects.None
+            SetDropHint(False)
+        End If
+        e.Handled = True
+    End Sub
+
+    Private Sub World_DragLeave(sender As Object, e As System.Windows.DragEventArgs)
+        '在页面内部各子控件之间移动时也会触发 DragLeave，只有真正移出页面才收起提示
+        Dim Pos As System.Windows.Point = e.GetPosition(Me)
+        If Pos.X < 0 OrElse Pos.Y < 0 OrElse Pos.X > ActualWidth OrElse Pos.Y > ActualHeight Then
+            SetDropHint(False)
+        End If
+    End Sub
+
+    Private Sub World_Drop(sender As Object, e As System.Windows.DragEventArgs)
+        SetDropHint(False)
+        Dim Files = GetDropFiles(e.Data)
+        Dim Archives As List(Of String) = Nothing, Folders As List(Of String) = Nothing
+        SplitWorldDrops(Files, Archives, Folders)
+        If Archives.Count = 0 AndAlso Folders.Count = 0 Then Return
+        e.Handled = True
+        e.Effects = System.Windows.DragDropEffects.Copy
+        ImportDroppedWorlds(Archives.ToArray(), Folders.ToArray(), If(Files Is Nothing, 0, Files.Length))
+    End Sub
+
+    Private Sub ImportDroppedWorlds(Archives As String(), Folders As String(), DroppedCount As Integer)
+        Dim Total As Integer = Archives.Length + Folders.Length
+        If Total = 0 Then Return
+        If DroppedCount > Total Then Hint($"已忽略 {DroppedCount - Total} 个非地图文件", Log:=False)
+        Dim FirstSource As String = If(Archives.Length > 0, Archives(0), Folders(0))
+        Dim IsFirstArchive As Boolean = (Archives.Length > 0)
+        Dim NewName As String = Nothing
+        If Total = 1 Then
+            Dim ShouldImport As Boolean = True
+            NewName = AskImportName(FirstSource, IsFirstArchive, ShouldImport)
+            If Not ShouldImport Then Return
+        End If
+        Dim DisplayName As String = If(IsFirstArchive, IO.Path.GetFileNameWithoutExtension(FirstSource), IO.Path.GetFileName(FirstSource.TrimEnd("\"c)))
+        StartImportTask("导入地图：" & DisplayName & If(Total > 1, $" 等 {Total} 个", ""), Archives, Folders, NewName)
+    End Sub
+
+    ''' <summary>管理员权限下窗口走 DragHelper（WM_DROPFILES），绕过 WPF 拖拽路由；由此入口把地图拖入交给本页处理。</summary>
+    Friend Function HandleFileDrop(FilePathList As IEnumerable(Of String)) As Boolean
+        If FilePathList Is Nothing Then Return False
+        Dim Files = FilePathList.ToArray()
+        Dim Archives As List(Of String) = Nothing, Folders As List(Of String) = Nothing
+        SplitWorldDrops(Files, Archives, Folders)
+        If Archives.Count = 0 AndAlso Folders.Count = 0 Then Return False
+        Dim ArchiveArray = Archives.ToArray(), FolderArray = Folders.ToArray(), Count = Files.Length
+        RunInUi(Sub() ImportDroppedWorlds(ArchiveArray, FolderArray, Count))
+        Return True
+    End Function
+
+#End Region
 
 End Class
