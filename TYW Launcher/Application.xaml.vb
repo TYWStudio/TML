@@ -226,6 +226,8 @@ RetryCacheCheck:
     Private Shared Sub WaitingMutex(e As StartupEventArgs)
         If BuildType = BuildTypes.Debug Then Return
         Try
+            '设置 - 其他 - 启动器 - 允许多开：开启时跳过单例 Mutex，直接启动新进程
+            If Settings.Get(Of Boolean)("SystemAllowMultiInstance") Then Return
             Dim MutexCreatedNew As Boolean
             PclMutex = New Mutex(True, "PCL_SingletonMutex", MutexCreatedNew)
             If MutexCreatedNew Then Return

@@ -39,6 +39,8 @@ Public Class PageInstanceJavaWorld
 
     '当前版本加载到的全部地图，搜索时在此基础上过滤
     Private AllWorlds As New List(Of ModJavaWorld.JavaWorldInfo)
+    '最近一次导入任务的结果，供任务完成提示读取
+    Private ImportLastResult As (Imported As Integer, Failed As Integer) = (0, 0)
 
     Private Sub RenderList(Items As List(Of ModJavaWorld.JavaWorldInfo))
         AllWorlds = Items
@@ -49,8 +51,12 @@ Public Class PageInstanceJavaWorld
         PanList.Children.Clear()
         Dim Keyword As String = If(TextSearch IsNot Nothing, TextSearch.Text, "")
         Dim Items = AllWorlds.Where(Function(w) ModJavaWorld.JavaWorldMatches(w, Keyword)).ToList()
+        '没有地图时只显示「尚未导入地图」卡片，避免上方操作栏、说明文字与空状态卡片重叠
+        Dim HideManage As Boolean = (AllWorlds.Count = 0 AndAlso String.IsNullOrWhiteSpace(Keyword))
+        PanManage.Visibility = If(HideManage, Visibility.Collapsed, Visibility.Visible)
         If Not Items.Any Then
             PanListBack.Visibility = Visibility.Collapsed
+            LabNote.Visibility = Visibility.Collapsed
             PanEmpty.Visibility = Visibility.Visible
             LabEmptyTitle.Text = If(String.IsNullOrWhiteSpace(Keyword), "尚未导入地图", "没有找到匹配的地图")
             LabEmptyDesc.Text = If(String.IsNullOrWhiteSpace(Keyword),
@@ -61,6 +67,7 @@ Public Class PageInstanceJavaWorld
         End If
         PanEmpty.Visibility = Visibility.Collapsed
         PanListBack.Visibility = Visibility.Visible
+        LabNote.Visibility = Visibility.Visible
         LabSearchCount.Text = If(String.IsNullOrWhiteSpace(Keyword), $"共 {AllWorlds.Count} 个地图", $"匹配 {Items.Count} / {AllWorlds.Count} 个地图")
         For Each World In Items
             Dim InfoText As New List(Of String) From {FormatSize(World.Size)}
@@ -202,6 +209,47 @@ Public Class PageInstanceJavaWorld
         Return Cleaned
     End Function
 
+    ''' <summary>导入任务状态变化：成功时提示并自动刷新地图列表，与整合包/导出任务的右下角提示保持一致。</summary>
+    Private Sub ImportStateChanged(Loader As LoaderBase)
+        RunInUi(
+            Sub()
+                Select Case Loader.State
+                    Case LoadState.Finished
+                        Hint($"导入地图成功：{ImportLastResult.Imported} 个" & If(ImportLastResult.Failed > 0, $"，另有 {ImportLastResult.Failed} 个失败（详见日志）", "") & "，已进入当前版本的「世界」列表", HintType.Green)
+                        ReloadList()
+                    Case LoadState.Failed
+                        Hint("导入地图失败：" & If(Loader.Error Is Nothing, "未知错误", Loader.Error.GetDisplay(False)), HintType.Red)
+                    Case LoadState.Canceled
+                        Hint("导入地图已取消", HintType.Blue)
+                End Select
+            End Sub)
+    End Sub
+
+    ''' <summary>启动地图导入任务：右下角任务提示 + 任务管理页实时进度，完成后提示成功并刷新页面。</summary>
+    Private Sub StartImportTask(LoaderName As String, Sources As String(), IsArchive As Boolean, NewName As String)
+        Dim TargetInstance = Instance
+        ImportLastResult = (0, 0)
+        Dim ImportTask As New LoaderTask(Of Object, Object)(LoaderName,
+            Sub(Task As LoaderTask(Of Object, Object))
+                Dim ProgressCb As Action(Of Double) = Sub(P) Task.Progress = P
+                Dim CancelCb As Func(Of Boolean) = Function() Task.State = LoadState.Canceled
+                If IsArchive Then
+                    ImportLastResult = ModJavaWorld.JavaWorldImportArchives(Sources, TargetInstance, NewName, ProgressCb, CancelCb)
+                Else
+                    ImportLastResult = ModJavaWorld.JavaWorldImportFolders(Sources, TargetInstance, NewName, ProgressCb, CancelCb)
+                End If
+                If ImportLastResult.Imported = 0 AndAlso ImportLastResult.Failed > 0 Then
+                    Throw New Exception("导入失败，请查看日志了解具体原因")
+                End If
+            End Sub) With {.ProgressWeight = 1}
+        Dim MainLoader As New LoaderCombo(Of String)(LoaderName, {ImportTask}) With {.OnStateChanged = AddressOf ImportStateChanged}
+        MainLoader.Start()
+        LoaderTaskbarAdd(MainLoader)
+        FrmMain.BtnExtraDownload.ShowRefresh()
+        FrmMain.BtnExtraDownload.Ribble()
+        FrmMain.PageChange(FormMain.PageType.TaskManager)
+    End Sub
+
     Private Sub BtnImport_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnImport.Click, BtnHintImport.Click
         Dim Files = Dialogs.SelectFile("选择要导入的 Java 版地图", True,
                                        filter:={({"zip"}, "Java 版地图压缩包 (.zip)")})
@@ -213,21 +261,7 @@ Public Class PageInstanceJavaWorld
             NewName = AskImportName(FileList(0), True, ShouldImport)
             If Not ShouldImport Then Return
         End If
-        Hint("正在导入地图……", HintType.Blue)
-        Dim TargetInstance = Instance
-        RunInNewThread(
-            Sub()
-                Dim Result = ModJavaWorld.JavaWorldImportArchives(FileList, TargetInstance, NewName)
-                RunInUi(
-                    Sub()
-                        If Result.Failed = 0 Then
-                            Hint($"已导入 {Result.Imported} 个地图，进入游戏后在「世界」列表里就能看到。", HintType.Green)
-                        Else
-                            Hint($"导入完成：成功 {Result.Imported} 个，失败 {Result.Failed} 个（详见日志）。", HintType.Red)
-                        End If
-                        ReloadList()
-                    End Sub)
-            End Sub, "Java World Import")
+        StartImportTask("导入地图：" & IO.Path.GetFileName(FileList(0)) & If(FileList.Length > 1, $" 等 {FileList.Length} 个", ""), FileList, True, NewName)
     End Sub
 
     Private Sub BtnImportFolder_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnImportFolder.Click, BtnHintImportFolder.Click
@@ -240,21 +274,7 @@ Public Class PageInstanceJavaWorld
             NewName = AskImportName(FolderList(0), False, ShouldImport)
             If Not ShouldImport Then Return
         End If
-        Hint("正在导入地图……", HintType.Blue)
-        Dim TargetInstance = Instance
-        RunInNewThread(
-            Sub()
-                Dim Result = ModJavaWorld.JavaWorldImportFolders(FolderList, TargetInstance, NewName)
-                RunInUi(
-                    Sub()
-                        If Result.Failed = 0 Then
-                            Hint($"已导入 {Result.Imported} 个地图，进入游戏后在「世界」列表里就能看到。", HintType.Green)
-                        Else
-                            Hint($"导入完成：成功 {Result.Imported} 个，失败 {Result.Failed} 个（详见日志）。", HintType.Red)
-                        End If
-                        ReloadList()
-                    End Sub)
-            End Sub, "Java World Folder Import")
+        StartImportTask("导入地图：" & IO.Path.GetFileName(FolderList(0).TrimEnd("\"c)) & If(FolderList.Length > 1, $" 等 {FolderList.Length} 个", ""), FolderList, False, NewName)
     End Sub
 
     Private Sub BtnRefresh_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnRefresh.Click

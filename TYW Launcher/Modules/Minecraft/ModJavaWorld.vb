@@ -177,30 +177,48 @@ Public Module ModJavaWorld
         Return Target
     End Function
 
+    ''' <summary>上报导入进度（0~1），并在每一步检查是否已被取消。</summary>
+    Private Sub ReportImportProgress(OnProgress As Action(Of Double), ShouldCancel As Func(Of Boolean), Value As Double)
+        If ShouldCancel IsNot Nothing AndAlso ShouldCancel() Then Throw New OperationCanceledException("导入已取消")
+        If OnProgress IsNot Nothing Then OnProgress(Math.Max(0, Math.Min(1, Value)))
+    End Sub
+
     ''' <summary>从 zip 压缩包导入地图到指定版本。压缩包内可以有一个或多个世界文件夹。返回 (成功数, 失败数)。</summary>
-    Public Function JavaWorldImportArchives(Files As IEnumerable(Of String), Instance As McInstance, Optional NewLevelName As String = Nothing) As (Imported As Integer, Failed As Integer)
-        Return JavaWorldImportArchivesToFolder(Files, JavaWorldFolder(Instance), NewLevelName)
+    Public Function JavaWorldImportArchives(Files As IEnumerable(Of String), Instance As McInstance, Optional NewLevelName As String = Nothing,
+                                            Optional OnProgress As Action(Of Double) = Nothing, Optional ShouldCancel As Func(Of Boolean) = Nothing) As (Imported As Integer, Failed As Integer)
+        Return JavaWorldImportArchivesToFolder(Files, JavaWorldFolder(Instance), NewLevelName, OnProgress, ShouldCancel)
     End Function
 
     ''' <summary>从 zip 压缩包导入地图到指定 saves 文件夹。压缩包内可以有一个或多个世界文件夹。返回 (成功数, 失败数)。</summary>
-    Public Function JavaWorldImportArchivesToFolder(Files As IEnumerable(Of String), TargetRoot As String, Optional NewLevelName As String = Nothing) As (Imported As Integer, Failed As Integer)
+    Public Function JavaWorldImportArchivesToFolder(Files As IEnumerable(Of String), TargetRoot As String, Optional NewLevelName As String = Nothing,
+                                                    Optional OnProgress As Action(Of Double) = Nothing, Optional ShouldCancel As Func(Of Boolean) = Nothing) As (Imported As Integer, Failed As Integer)
         Dim Imported As Integer = 0, Failed As Integer = 0
+        Dim FileList = Files.ToList()
+        Dim Total As Double = Math.Max(1, FileList.Count)
         Dim Temp As String = PathTemp & "JavaWorldTemp\"
-        For Each PkgPath In Files
+        For PkgIndex = 0 To FileList.Count - 1
+            Dim PkgPath As String = FileList(PkgIndex)
+            Dim Base As Double = PkgIndex / Total
+            Dim Span As Double = 1.0 / Total
             Try
+                ReportImportProgress(OnProgress, ShouldCancel, Base)
                 If Directory.Exists(Temp) Then Directory.Delete(Temp, True)
                 Directory.CreateDirectory(Temp)
                 FileUtils.ExtractToDirectory(PkgPath, Temp)
+                ReportImportProgress(OnProgress, ShouldCancel, Base + Span * 0.45)
                 Dim Roots As New List(Of String)
                 FindWorldRoots(Temp.TrimEnd("\"c), Roots)
                 If Not Roots.Any Then Throw New Exception("压缩包里没有找到地图数据（缺少 level.dat），不是有效的 Java 版地图")
                 Directory.CreateDirectory(TargetRoot)
-                For Each Root In Roots
+                For RootIndex = 0 To Roots.Count - 1
+                    Dim Root As String = Roots(RootIndex)
                     Dim Target = CopyWorldToSaves(Root, TargetRoot, If(Imported = 0, NewLevelName, Nothing))
                     Imported += 1
                     Logger.Info($"[JavaWorld] 已导入地图：{Path.GetFileName(Root)} → {Target}（来源 {PkgPath}）")
+                    ReportImportProgress(OnProgress, ShouldCancel, Base + Span * (0.45 + 0.55 * (RootIndex + 1) / Roots.Count))
                 Next
             Catch ex As Exception
+                If TypeOf ex Is OperationCanceledException Then Throw
                 Failed += 1
                 Logger.Error(ex, "导入 Java 版地图压缩包失败：" & PkgPath)
             Finally
@@ -210,30 +228,42 @@ Public Module ModJavaWorld
                 End Try
             End Try
         Next
+        ReportImportProgress(OnProgress, ShouldCancel, 1.0)
         Return (Imported, Failed)
     End Function
 
     ''' <summary>从文件夹导入地图（所选文件夹本身或其子文件夹中含有 level.dat）。返回 (成功数, 失败数)。</summary>
-    Public Function JavaWorldImportFolders(Folders As IEnumerable(Of String), Instance As McInstance, Optional NewLevelName As String = Nothing) As (Imported As Integer, Failed As Integer)
+    Public Function JavaWorldImportFolders(Folders As IEnumerable(Of String), Instance As McInstance, Optional NewLevelName As String = Nothing,
+                                           Optional OnProgress As Action(Of Double) = Nothing, Optional ShouldCancel As Func(Of Boolean) = Nothing) As (Imported As Integer, Failed As Integer)
         Dim Imported As Integer = 0, Failed As Integer = 0
+        Dim FolderList = Folders.ToList()
+        Dim Total As Double = Math.Max(1, FolderList.Count)
         Dim TargetRoot As String = JavaWorldFolder(Instance)
-        For Each Folder In Folders
+        For FolderIndex = 0 To FolderList.Count - 1
+            Dim Folder As String = FolderList(FolderIndex)
+            Dim Base As Double = FolderIndex / Total
+            Dim Span As Double = 1.0 / Total
             Try
+                ReportImportProgress(OnProgress, ShouldCancel, Base)
                 Dim Roots As New List(Of String)
                 FindWorldRoots(Folder.TrimEnd("\"c), Roots)
                 If Not Roots.Any Then Throw New Exception("文件夹里没有找到地图数据（缺少 level.dat），不是有效的 Java 版地图文件夹")
                 Directory.CreateDirectory(TargetRoot)
-                For Each Root In Roots
-                    If PathUtils.IsParentOf(TargetRoot, Root) Then Continue For '不允许把 saves 内的地图复制给自己
+                Dim ValidRoots = Roots.Where(Function(r) Not PathUtils.IsParentOf(TargetRoot, r)).ToList() '不允许把 saves 内的地图复制给自己
+                For RootIndex = 0 To ValidRoots.Count - 1
+                    Dim Root As String = ValidRoots(RootIndex)
                     Dim Target = CopyWorldToSaves(Root, TargetRoot, If(Imported = 0, NewLevelName, Nothing))
                     Imported += 1
                     Logger.Info($"[JavaWorld] 已导入地图文件夹：{Root} → {Target}")
+                    ReportImportProgress(OnProgress, ShouldCancel, Base + Span * (RootIndex + 1) / Math.Max(1, ValidRoots.Count))
                 Next
             Catch ex As Exception
+                If TypeOf ex Is OperationCanceledException Then Throw
                 Failed += 1
                 Logger.Error(ex, "导入 Java 版地图文件夹失败：" & Folder)
             End Try
         Next
+        ReportImportProgress(OnProgress, ShouldCancel, 1.0)
         Return (Imported, Failed)
     End Function
 

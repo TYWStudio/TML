@@ -7,6 +7,18 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 236 '1.1.52 正式版
+                Return ("1.1.52", New String() {
+                    "设置 - 其他 - 启动器中新增「允许多开」复选框，勾选后可同时运行多个启动器进程（重启后生效）",
+                    "修复 Java 版地图管理页空状态与其他控件重叠的问题，没有地图时只显示「尚未导入地图」卡片",
+                    "地图导入改用与导出一致的任务加载器，右下角显示任务与实时进度，完成后提示导入成功并自动刷新列表"})
+            Case 237 '1.1.52 快照版
+                Return ("1.1.52 快照版", New String() {
+                    "与正式版同步：允许多开、地图页空状态与导入进度"})
+            Case 238 '1.1.52 内测版
+                Return ("1.1.52 内测版", New String() {
+                    "与正式版同源：验证多开设置与地图导入任务",
+                    "内测版不提供自动更新"})
             Case 233 '1.1.51 正式版
                 Return ("1.1.51", New String() {
                     "更换为带真实字形轮廓的 Minecraft 风格像素字体（Ark Pixel 12px OTF），修复之前位图字体在 WPF 中渲染异常的问题",

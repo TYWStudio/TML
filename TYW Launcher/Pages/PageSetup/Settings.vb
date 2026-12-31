@@ -47,6 +47,7 @@ Public Class Settings
         New Setting("BetaEnabled", BuildType = BuildTypes.Beta, Source:=Sources.Registry),
         New Setting("BetaCode", "", Source:=Sources.Registry),
         New Setting("SystemErrorReport", True, Source:=Sources.Registry),
+        New Setting("SystemAllowMultiInstance", False, Source:=Sources.Registry),
         New Setting("CloudForceUpdate", False, Source:=Sources.Registry),
         New Setting("CloudForceFeature", False, Source:=Sources.Registry),
         New Setting("CacheLastChannel", "", Source:=Sources.Registry),
