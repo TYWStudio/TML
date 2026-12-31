@@ -7,6 +7,16 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 230 '1.1.50 正式版
+                Return ("1.1.50", New String() {
+                    "修复 §r 重置不彻底：像素字体与字号现在只作用于仍受 § 代码影响的片段，§r 之后的文字完全恢复启动器默认字体与字重，不再受前面格式干扰"})
+            Case 231 '1.1.50 快照版
+                Return ("1.1.50 快照版", New String() {
+                    "与正式版同步：§r 之后文字恢复默认样式"})
+            Case 232 '1.1.50 内测版
+                Return ("1.1.50 内测版", New String() {
+                    "与正式版同源：验证 §r 重置行为",
+                    "内测版不提供自动更新"})
             Case 227 '1.1.49 正式版
                 Return ("1.1.49", New String() {
                     "修复 Java 版地图 §k 混淆动画因弱引用写法失效、变成静止英文乱码的问题",

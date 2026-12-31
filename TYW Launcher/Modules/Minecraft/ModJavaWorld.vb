@@ -591,6 +591,13 @@ Public Module ModJavaWorld
     End Function
 
     Private Sub ApplyMinecraftStyle(TxtRun As Run, ColorValue As Color?, Bold As Boolean, Italic As Boolean, Underline As Boolean, Strike As Boolean, Obfuscate As Boolean)
+        '只有受 § 格式代码影响的片段才使用 Minecraft 像素字体；
+        '§r 之后的纯文本片段不设置这些属性，完全恢复启动器默认字体与字重，不受前面代码干扰
+        If ColorValue.HasValue OrElse Bold OrElse Italic OrElse Underline OrElse Strike OrElse Obfuscate Then
+            TxtRun.FontFamily = MinecraftFont
+            TxtRun.FontSize = 12
+            TxtRun.FontWeight = If(Bold, FontWeights.Bold, FontWeights.Normal)
+        End If
         If ColorValue.HasValue Then TxtRun.Foreground = New SolidColorBrush(ColorValue.Value)
         If Bold Then TxtRun.FontWeight = FontWeights.Bold
         If Italic Then TxtRun.FontStyle = FontStyles.Italic
