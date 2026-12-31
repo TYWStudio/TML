@@ -15,7 +15,7 @@ Public Class PageInstanceJavaWorld
         AniControlEnabled += 1
         Try
         LabNote.Text = "这些地图存放在当前版本的 saves 文件夹中，只对该版本生效（若开启版本隔离则与其他版本相互独立）。" & vbCrLf &
-                       "可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹，也可以把地图导出为 .zip 备份；搜索支持地图名、文件夹、路径、版本、大小与日期，地图名称中的 § 颜色代码会自动转换为彩色，图标取自 level.dat 中的 Icon 数据。"
+                       "可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹（单地图导入时可自定义名称，支持 § 颜色与格式代码），也可以把地图导出为 .zip 备份并查看实时进度；搜索支持地图名、文件夹、路径、版本、大小与日期，地图名称中的 §0-§f 颜色及 §k/§l/§m/§n/§o/§r 格式代码会自动渲染，图标取自 level.dat 中的 Icon 数据。"
         Finally
             AniControlEnabled -= 1
         End Try
@@ -75,7 +75,7 @@ Public Class PageInstanceJavaWorld
                 .Height = 48,
                 .Logo = If(World.Icon, DefaultMapLogo)
             }
-            '将 § 颜色/格式代码渲染为彩色文本（§k 混淆代码忽略，不显示原始 § 字符）
+            '将 § 颜色及 §k/§l/§m/§n/§o/§r 格式代码完整渲染（§k 动态混淆，不显示原始 § 字符）
             Item.Inlines.Clear()
             For Each TxtRun In ModJavaWorld.MinecraftRuns(World.Name)
                 Item.Inlines.Add(TxtRun)
@@ -116,7 +116,8 @@ Public Class PageInstanceJavaWorld
         RenderFilteredList()
     End Sub
 
-    ''' <summary>把一个地图导出为 .zip 备份，压缩包内以地图文件夹为根目录，可用「导入地图」导回。</summary>
+    ''' <summary>把一个地图导出为 .zip 备份，压缩包内以地图文件夹为根目录，可用「导入地图」导回。
+    ''' 与整合包导出一致，使用任务管理加载器显示右下角任务提示与实时进度。</summary>
     Private Sub ExportWorld(World As ModJavaWorld.JavaWorldInfo)
         If World Is Nothing Then Return
         Dim SafeName As String = World.FolderName
@@ -127,18 +128,21 @@ Public Class PageInstanceJavaWorld
         Dim Target As String = Dialogs.SaveFile("导出地图 zip", SafeName & ".zip",
                                                 filter:={("zip", "Java 版地图压缩包")})
         If String.IsNullOrEmpty(Target) Then Return
-        Hint("正在导出地图……", HintType.Blue)
+        Dim TargetWorld = World
         Dim TargetInstance = Instance
-        RunInNewThread(
-            Sub()
-                Try
-                    ModJavaWorld.JavaWorldExport(World, TargetInstance, Target)
-                    RunInUi(Sub() Hint("地图已导出到：" & Target, HintType.Green))
-                Catch ex As Exception
-                    Logger.Error(ex, "导出 Java 版地图失败：" & Target)
-                    RunInUi(Sub() Hint("导出失败：" & ex.Message, HintType.Red))
-                End Try
-            End Sub, "Java World Export")
+        Dim LoaderName As String = "导出地图：" & World.DisplayName
+        Dim ExportTask As New LoaderTask(Of Object, Object)(LoaderName,
+            Sub(Task As LoaderTask(Of Object, Object))
+                ModJavaWorld.JavaWorldExport(TargetWorld, TargetInstance, Target,
+                                             Sub(P) Task.Progress = P,
+                                             Function() Task.State = LoadState.Canceled)
+            End Sub) With {.ProgressWeight = 1}
+        Dim MainLoader As New LoaderCombo(Of String)(LoaderName, {ExportTask}) With {.OnStateChanged = AddressOf LoaderStateChangedHintOnly}
+        MainLoader.Start()
+        LoaderTaskbarAdd(MainLoader)
+        FrmMain.BtnExtraDownload.ShowRefresh()
+        FrmMain.BtnExtraDownload.Ribble()
+        FrmMain.PageChange(FormMain.PageType.TaskManager)
     End Sub
 
     Private Sub OpenWorldFolder(World As ModJavaWorld.JavaWorldInfo)
@@ -174,16 +178,41 @@ Public Class PageInstanceJavaWorld
         End Try
     End Sub
 
+    ''' <summary>单地图导入前询问自定义名称（支持 § 颜色与格式代码）。返回 Nothing 且 ShouldImport=False 表示用户取消导入。</summary>
+    Private Function AskImportName(Source As String, IsArchive As Boolean, ByRef ShouldImport As Boolean) As String
+        ShouldImport = True
+        Dim Probe = ModJavaWorld.JavaWorldProbeImport(Source, IsArchive)
+        If Probe.WorldCount <> 1 Then Return Nothing '批量导入多个地图时不逐个询问
+        Dim DefaultName As String = Probe.DefaultName
+        Dim Input = MyMsgBoxInput("设置地图名称",
+                                  "请输入导入后的地图名称，支持 § 颜色与格式代码（如 §a我的世界 §l· §b生存）。" & vbCrLf &
+                                  "直接点击「确定」使用默认地图名；清空输入框则不修改名称。",
+                                  DefaultName, , "支持 §0-§f 颜色与 §k/§l/§m/§n/§o/§r 格式")
+        If Input Is Nothing Then
+            ShouldImport = False
+            Return Nothing
+        End If
+        Dim Cleaned As String = Input.Replace(vbCrLf, " ").Replace(vbLf, " ").Replace(vbCr, " ").Trim()
+        If String.IsNullOrWhiteSpace(Cleaned) OrElse Cleaned = DefaultName Then Return Nothing
+        Return Cleaned
+    End Function
+
     Private Sub BtnImport_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnImport.Click, BtnHintImport.Click
         Dim Files = Dialogs.SelectFile("选择要导入的 Java 版地图", True,
                                        filter:={({"zip"}, "Java 版地图压缩包 (.zip)")})
         If Files Is Nothing OrElse Not Files.Any Then Return
-        Hint("正在导入地图……", HintType.Blue)
         Dim FileList As String() = Files.ToArray()
+        Dim NewName As String = Nothing
+        If FileList.Length = 1 Then
+            Dim ShouldImport As Boolean = True
+            NewName = AskImportName(FileList(0), True, ShouldImport)
+            If Not ShouldImport Then Return
+        End If
+        Hint("正在导入地图……", HintType.Blue)
         Dim TargetInstance = Instance
         RunInNewThread(
             Sub()
-                Dim Result = ModJavaWorld.JavaWorldImportArchives(FileList, TargetInstance)
+                Dim Result = ModJavaWorld.JavaWorldImportArchives(FileList, TargetInstance, NewName)
                 RunInUi(
                     Sub()
                         If Result.Failed = 0 Then
@@ -199,12 +228,18 @@ Public Class PageInstanceJavaWorld
     Private Sub BtnImportFolder_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnImportFolder.Click, BtnHintImportFolder.Click
         Dim Folders = Dialogs.SelectFolder("选择要导入的地图文件夹（需包含 level.dat）", True)
         If Folders Is Nothing OrElse Not Folders.Any Then Return
-        Hint("正在导入地图……", HintType.Blue)
         Dim FolderList As String() = Folders.ToArray()
+        Dim NewName As String = Nothing
+        If FolderList.Length = 1 Then
+            Dim ShouldImport As Boolean = True
+            NewName = AskImportName(FolderList(0), False, ShouldImport)
+            If Not ShouldImport Then Return
+        End If
+        Hint("正在导入地图……", HintType.Blue)
         Dim TargetInstance = Instance
         RunInNewThread(
             Sub()
-                Dim Result = ModJavaWorld.JavaWorldImportFolders(FolderList, TargetInstance)
+                Dim Result = ModJavaWorld.JavaWorldImportFolders(FolderList, TargetInstance, NewName)
                 RunInUi(
                     Sub()
                         If Result.Failed = 0 Then

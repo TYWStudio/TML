@@ -7,6 +7,18 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 221 '1.1.47 正式版
+                Return ("1.1.47", New String() {
+                    "Java 版地图管理：导入单个地图时会询问自定义名称，支持 § 颜色与格式代码，直接确定则沿用默认地图名",
+                    "地图名称渲染完整支持对照表中的 §0-§f 十六色及 §k 动态混淆、§l 粗体、§m 删除线、§n 下划线、§o 斜体、§r 重置",
+                    "导出地图 zip 改用任务管理器加载器，右下角显示任务提示并弹出实时压缩进度"})
+            Case 222 '1.1.47 快照版
+                Return ("1.1.47 快照版", New String() {
+                    "与正式版同步：导入地图自定义彩色名称、完整 § 代码渲染与导出 zip 实时进度"})
+            Case 223 '1.1.47 内测版
+                Return ("1.1.47 内测版", New String() {
+                    "与正式版同源：验证地图命名、彩色渲染与导出进度",
+                    "内测版不提供自动更新"})
             Case 218 '1.1.46 正式版
                 Return ("1.1.46", New String() {
                     "修复下载页全部资源分类在初始化时因下拉框选中事件触发过早导致的崩溃（切换地图等分类时出现「未将对象引用设置到对象的实例」）",

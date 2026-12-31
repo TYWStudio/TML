@@ -3,6 +3,7 @@ Imports System.Text
 Imports System.Windows
 Imports System.Windows.Documents
 Imports System.Windows.Media
+Imports System.Windows.Threading
 
 ''' <summary>
 ''' Java 版地图（世界）管理：读取、导入、导出、删除，以及从 level.dat 中提取地图图标与格式化名称。
@@ -155,8 +156,8 @@ Public Module ModJavaWorld
         Next
     End Sub
 
-    ''' <summary>把一个地图文件夹复制到当前版本的 saves 目录，自动避免重名。必须在工作线程调用。</summary>
-    Private Function CopyWorldToSaves(Root As String, TargetRoot As String) As String
+    ''' <summary>把一个地图文件夹复制到当前版本的 saves 目录，自动避免重名；NewLevelName 非空时同时写入 level.dat 的 LevelName。必须在工作线程调用。</summary>
+    Private Function CopyWorldToSaves(Root As String, TargetRoot As String, Optional NewLevelName As String = Nothing) As String
         Dim Name As String = Path.GetFileName(Root.TrimEnd("\"c))
         If String.IsNullOrWhiteSpace(Name) OrElse Name.StartsWithF("JavaWorldTemp") Then
             Name = "Imported_" & Date.Now.ToString("yyyyMMdd_HHmmss")
@@ -172,16 +173,17 @@ Public Module ModJavaWorld
             Index += 1
         End While
         DirectoryUtils.Copy(Root, Target)
+        If Not String.IsNullOrWhiteSpace(NewLevelName) Then JavaWorldRenameLevelName(Target, NewLevelName)
         Return Target
     End Function
 
     ''' <summary>从 zip 压缩包导入地图到指定版本。压缩包内可以有一个或多个世界文件夹。返回 (成功数, 失败数)。</summary>
-    Public Function JavaWorldImportArchives(Files As IEnumerable(Of String), Instance As McInstance) As (Imported As Integer, Failed As Integer)
-        Return JavaWorldImportArchivesToFolder(Files, JavaWorldFolder(Instance))
+    Public Function JavaWorldImportArchives(Files As IEnumerable(Of String), Instance As McInstance, Optional NewLevelName As String = Nothing) As (Imported As Integer, Failed As Integer)
+        Return JavaWorldImportArchivesToFolder(Files, JavaWorldFolder(Instance), NewLevelName)
     End Function
 
     ''' <summary>从 zip 压缩包导入地图到指定 saves 文件夹。压缩包内可以有一个或多个世界文件夹。返回 (成功数, 失败数)。</summary>
-    Public Function JavaWorldImportArchivesToFolder(Files As IEnumerable(Of String), TargetRoot As String) As (Imported As Integer, Failed As Integer)
+    Public Function JavaWorldImportArchivesToFolder(Files As IEnumerable(Of String), TargetRoot As String, Optional NewLevelName As String = Nothing) As (Imported As Integer, Failed As Integer)
         Dim Imported As Integer = 0, Failed As Integer = 0
         Dim Temp As String = PathTemp & "JavaWorldTemp\"
         For Each PkgPath In Files
@@ -194,7 +196,7 @@ Public Module ModJavaWorld
                 If Not Roots.Any Then Throw New Exception("压缩包里没有找到地图数据（缺少 level.dat），不是有效的 Java 版地图")
                 Directory.CreateDirectory(TargetRoot)
                 For Each Root In Roots
-                    Dim Target = CopyWorldToSaves(Root, TargetRoot)
+                    Dim Target = CopyWorldToSaves(Root, TargetRoot, If(Imported = 0, NewLevelName, Nothing))
                     Imported += 1
                     Logger.Info($"[JavaWorld] 已导入地图：{Path.GetFileName(Root)} → {Target}（来源 {PkgPath}）")
                 Next
@@ -212,7 +214,7 @@ Public Module ModJavaWorld
     End Function
 
     ''' <summary>从文件夹导入地图（所选文件夹本身或其子文件夹中含有 level.dat）。返回 (成功数, 失败数)。</summary>
-    Public Function JavaWorldImportFolders(Folders As IEnumerable(Of String), Instance As McInstance) As (Imported As Integer, Failed As Integer)
+    Public Function JavaWorldImportFolders(Folders As IEnumerable(Of String), Instance As McInstance, Optional NewLevelName As String = Nothing) As (Imported As Integer, Failed As Integer)
         Dim Imported As Integer = 0, Failed As Integer = 0
         Dim TargetRoot As String = JavaWorldFolder(Instance)
         For Each Folder In Folders
@@ -223,7 +225,7 @@ Public Module ModJavaWorld
                 Directory.CreateDirectory(TargetRoot)
                 For Each Root In Roots
                     If PathUtils.IsParentOf(TargetRoot, Root) Then Continue For '不允许把 saves 内的地图复制给自己
-                    Dim Target = CopyWorldToSaves(Root, TargetRoot)
+                    Dim Target = CopyWorldToSaves(Root, TargetRoot, If(Imported = 0, NewLevelName, Nothing))
                     Imported += 1
                     Logger.Info($"[JavaWorld] 已导入地图文件夹：{Root} → {Target}")
                 Next
@@ -234,6 +236,202 @@ Public Module ModJavaWorld
         Next
         Return (Imported, Failed)
     End Function
+
+    ''' <summary>探测待导入来源里的世界数量与默认地图名（取自 level.dat 的 LevelName）。用于导入前的命名弹窗。</summary>
+    Public Function JavaWorldProbeImport(Source As String, IsArchive As Boolean) As (WorldCount As Integer, DefaultName As String)
+        Dim Fallback As String = If(IsArchive, Path.GetFileNameWithoutExtension(Source), Path.GetFileName(Source.TrimEnd("\"c)))
+        Try
+            If IsArchive Then
+                Dim Entries As New List(Of String)
+                Using Archive = ZipFile.OpenRead(Source)
+                    For Each E In Archive.Entries
+                        Dim Parts = E.FullName.Replace("/"c, "\"c).Split({"\"c}, StringSplitOptions.RemoveEmptyEntries)
+                        '只认最多三层目录下的 level.dat，与 FindWorldRoots 保持一致
+                        If Parts.Length >= 1 AndAlso Parts.Length <= 4 AndAlso Parts(Parts.Length - 1).Equals("level.dat", StringComparison.OrdinalIgnoreCase) Then
+                            Entries.Add(E.FullName)
+                        End If
+                    Next
+                End Using
+                If Not Entries.Any Then Return (0, Fallback)
+                Dim FirstEntry As String = Entries.First()
+                Dim Name As String = ""
+                Using Archive = ZipFile.OpenRead(Source)
+                    Dim E = Archive.GetEntry(FirstEntry)
+                    If E IsNot Nothing Then
+                        Using S = E.Open(), MS As New MemoryStream()
+                            S.CopyTo(MS)
+                            Name = ParseLevelDatName(MS.ToArray())
+                        End Using
+                    End If
+                End Using
+                Return (Entries.Count, If(String.IsNullOrWhiteSpace(Name), Fallback, Name.Trim()))
+            Else
+                Dim Roots As New List(Of String)
+                FindWorldRoots(Source.TrimEnd("\"c), Roots)
+                If Not Roots.Any Then Return (0, Fallback)
+                Dim Name As String = ""
+                Try
+                    Name = ParseLevelDatName(IO.File.ReadAllBytes(PathUtils.AddSlashSuffix(Roots(0)) & "level.dat"))
+                Catch
+                End Try
+                Return (Roots.Count, If(String.IsNullOrWhiteSpace(Name), Fallback, Name.Trim()))
+            End If
+        Catch ex As Exception
+            Logger.Warn(ex, "探测待导入地图名称失败：" & Source)
+            Return (0, Fallback)
+        End Try
+    End Function
+
+    Private Function ParseLevelDatName(Bytes As Byte()) As String
+        Dim Raw As Byte()
+        If Bytes.Length >= 2 AndAlso Bytes(0) = &H1F AndAlso Bytes(1) = &H8B Then
+            Using MS As New MemoryStream(Bytes), GZ As New GZipStream(MS, CompressionMode.Decompress), Out As New MemoryStream()
+                GZ.CopyTo(Out)
+                Raw = Out.ToArray()
+            End Using
+        Else
+            Raw = Bytes
+        End If
+        Dim Reader As New NbtReader(Raw)
+        If Reader.ReadByte() <> 10 Then Return ""
+        Reader.ReadString()
+        Return Reader.ReadCompound().Name
+    End Function
+
+    ''' <summary>改写地图 level.dat 中的 LevelName（支持 § 颜色与格式代码），保留其它所有 NBT 标签不变。</summary>
+    Public Sub JavaWorldRenameLevelName(WorldPath As String, NewName As String)
+        If String.IsNullOrEmpty(NewName) Then Return
+        Dim LevelDat As String = PathUtils.AddSlashSuffix(WorldPath) & "level.dat"
+        If Not IO.File.Exists(LevelDat) Then Throw New FileNotFoundException("未找到 level.dat", LevelDat)
+        Dim Bytes = IO.File.ReadAllBytes(LevelDat)
+        Dim Raw As Byte()
+        If Bytes.Length >= 2 AndAlso Bytes(0) = &H1F AndAlso Bytes(1) = &H8B Then
+            Using MS As New MemoryStream(Bytes), GZ As New GZipStream(MS, CompressionMode.Decompress), Out As New MemoryStream()
+                GZ.CopyTo(Out)
+                Raw = Out.ToArray()
+            End Using
+        Else
+            Raw = Bytes
+        End If
+        Dim Rewritten As Byte()
+        Using Out As New MemoryStream(), Writer As New BinaryWriter(Out, Encoding.UTF8)
+            Dim Rewriter As New NbtRewriter(Raw, Writer, NewName)
+            Rewriter.Rewrite()
+            Writer.Flush()
+            Rewritten = Out.ToArray()
+        End Using
+        Dim Compressed As Byte()
+        Using Out As New MemoryStream()
+            Using GZ As New GZipStream(Out, CompressionMode.Compress, True)
+                GZ.Write(Rewritten, 0, Rewritten.Length)
+            End Using
+            Compressed = Out.ToArray()
+        End Using
+        Dim TempFile As String = LevelDat & ".rename.tmp"
+        Try
+            IO.File.WriteAllBytes(TempFile, Compressed)
+            IO.File.Copy(TempFile, LevelDat, True)
+        Finally
+            Try
+                If IO.File.Exists(TempFile) Then IO.File.Delete(TempFile)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+    ''' <summary>只重写 LevelName 字符串的 NBT 重编码写入器，完整保留其它标签与数值。</summary>
+    Private Class NbtRewriter
+        Private ReadOnly Data As Byte()
+        Private ReadOnly Writer As BinaryWriter
+        Private ReadOnly NewName As String
+        Private Pos As Integer = 0
+        Public Replaced As Boolean = False
+
+        Public Sub New(Bytes As Byte(), Target As BinaryWriter, Name As String)
+            Data = Bytes
+            Writer = Target
+            NewName = Name
+        End Sub
+
+        Private Function ReadByte() As Byte
+            If Pos >= Data.Length Then Throw New EndOfStreamException("NBT 数据不完整")
+            Dim B = Data(Pos)
+            Pos += 1
+            Return B
+        End Function
+
+        Private Function ReadBytes(Length As Integer) As Byte()
+            If Length < 0 OrElse Pos + Length > Data.Length Then Throw New EndOfStreamException("NBT 数据不完整")
+            Dim Buf(Length - 1) As Byte
+            Array.Copy(Data, Pos, Buf, 0, Length)
+            Pos += Length
+            Return Buf
+        End Function
+
+        Private Function ReadString() As String
+            Dim Len = (CInt(ReadByte()) << 8) Or CInt(ReadByte())
+            Return Encoding.UTF8.GetString(ReadBytes(Len))
+        End Function
+
+        Private Sub WriteString(Value As String)
+            Dim Buf = Encoding.UTF8.GetBytes(Value)
+            Writer.Write(CUShort(Buf.Length))
+            Writer.Write(Buf)
+        End Sub
+
+        Public Sub Rewrite()
+            Dim RootType = ReadByte()
+            Writer.Write(RootType)
+            If RootType <> 10 Then Throw New Exception("level.dat 不是有效的 NBT 复合标签")
+            WritePayload(RootType, "", 0)
+        End Sub
+
+        Private Sub WritePayload(TagType As Byte, Name As String, Depth As Integer)
+            If Depth > 32 Then Throw New Exception("NBT 嵌套层级过深")
+            Select Case TagType
+                Case 8 'TAG_String
+                    If Name = "LevelName" AndAlso Depth <= 1 Then
+                        WriteString(NewName)
+                        Replaced = True
+                    Else
+                        WriteString(ReadString())
+                    End If
+                Case 10 'TAG_Compound
+                    While True
+                        Dim SubType = ReadByte()
+                        Writer.Write(SubType)
+                        If SubType = 0 Then Exit While
+                        Dim Key = ReadString()
+                        WriteString(Key)
+                        WritePayload(SubType, Key, Depth + 1)
+                    End While
+                Case 9 'TAG_List
+                    Dim ElemType = ReadByte()
+                    Dim Count = ReadInt32()
+                    Writer.Write(ElemType)
+                    Writer.Write(Count)
+                    If Count < 0 OrElse Count > 1000000 Then Throw New Exception("NBT 列表长度异常")
+                    For I = 1 To Count
+                        WritePayload(ElemType, "", Depth + 1)
+                    Next
+                Case 1, 2, 3, 4, 5, 6
+                    Dim Unit As Integer = If(TagType = 1, 1, If(TagType = 2, 2, If(TagType = 3 OrElse TagType = 4 OrElse TagType = 5, 4, 8)))
+                    Writer.Write(ReadBytes(Unit))
+                Case 7, 11, 12 'TAG_ByteArray / TAG_IntArray / TAG_LongArray
+                    Dim Len = ReadInt32()
+                    Dim Unit As Integer = If(TagType = 7, 1, If(TagType = 11, 4, 8))
+                    Writer.Write(Len)
+                    Writer.Write(ReadBytes(CInt(CLng(Len) * Unit)))
+                Case Else
+                    Throw New Exception("未知的 NBT 标签类型：" & TagType)
+            End Select
+        End Sub
+
+        Private Function ReadInt32() As Integer
+            Dim B = ReadBytes(4)
+            Return (CInt(B(0)) << 24) Or (CInt(B(1)) << 16) Or (CInt(B(2)) << 8) Or CInt(B(3))
+        End Function
+    End Class
 
     ''' <summary>删除一个已安装的 Java 版地图。</summary>
     Public Sub JavaWorldDelete(Info As JavaWorldInfo, Instance As McInstance)
@@ -249,17 +447,48 @@ Public Module ModJavaWorld
         End If
     End Sub
 
-    ''' <summary>把地图文件夹打包成 .zip，压缩包内以地图文件夹为根目录，可直接用本页的「导入地图」导回。</summary>
-    Public Sub JavaWorldExport(Info As JavaWorldInfo, Instance As McInstance, ArchivePath As String)
+    ''' <summary>把地图文件夹打包成 .zip，压缩包内以地图文件夹为根目录，可直接用本页的「导入地图」导回。
+    ''' OnProgress 返回 0~1 的压缩进度，ShouldCancel 返回 True 时中止导出。</summary>
+    Public Sub JavaWorldExport(Info As JavaWorldInfo, Instance As McInstance, ArchivePath As String,
+                               Optional OnProgress As Action(Of Double) = Nothing,
+                               Optional ShouldCancel As Func(Of Boolean) = Nothing)
         If Info Is Nothing OrElse Not DirectoryUtils.Exists(Info.Path) Then Throw New Exception("地图文件夹不存在")
         Dim TargetRoot As String = JavaWorldFolder(Instance)
         If Not PathUtils.IsParentOf(TargetRoot, Info.Path) Then Throw New Exception("地图路径不在当前版本的 saves 目录中，已拒绝导出")
         Dim TempPath As String = ArchivePath & ".tmp"
         Try
             If IO.File.Exists(TempPath) Then IO.File.Delete(TempPath)
-            ZipFile.CreateFromDirectory(Info.Path, TempPath, CompressionLevel.Optimal, True)
+            Dim AllFiles = DirectoryUtils.EnumerateFiles(Info.Path, True).ToList()
+            Dim TotalBytes As Long = 0
+            For Each FilePath In AllFiles
+                Try
+                    TotalBytes += New FileInfo(FilePath).Length
+                Catch
+                End Try
+            Next
+            If TotalBytes <= 0 Then TotalBytes = 1
+            Dim BasePath As String = Info.Path.TrimEnd("\"c) & "\"
+            Dim DoneBytes As Long = 0
+            Using Archive As ZipArchive = ZipFile.Open(TempPath, ZipArchiveMode.Create)
+                For Each FilePath In AllFiles
+                    If ShouldCancel IsNot Nothing AndAlso ShouldCancel() Then Throw New OperationCanceledException("导出已取消")
+                    Dim EntryName As String = FilePath
+                    If EntryName.StartsWithF(BasePath) Then EntryName = EntryName.Substring(BasePath.Length)
+                    EntryName = EntryName.Replace("\"c, "/"c)
+                    If Not String.IsNullOrEmpty(EntryName) Then
+                        Archive.CreateEntryFromFile(FilePath, EntryName, CompressionLevel.Optimal)
+                    End If
+                    Try
+                        DoneBytes += New FileInfo(FilePath).Length
+                    Catch
+                    End Try
+                    If OnProgress IsNot Nothing Then OnProgress(Math.Min(0.98, DoneBytes / CDbl(TotalBytes)))
+                Next
+            End Using
+            If ShouldCancel IsNot Nothing AndAlso ShouldCancel() Then Throw New OperationCanceledException("导出已取消")
             If IO.File.Exists(ArchivePath) Then IO.File.Delete(ArchivePath)
             IO.File.Move(TempPath, ArchivePath)
+            If OnProgress IsNot Nothing Then OnProgress(1.0)
         Finally
             Try
                 If IO.File.Exists(TempPath) Then IO.File.Delete(TempPath)
@@ -314,20 +543,22 @@ Public Module ModJavaWorld
         Return Sb.ToString().Trim()
     End Function
 
-    ''' <summary>把含 § 代码的文本转换为带颜色与样式的 WPF Run 列表，可直接加入 MyListItem.Inlines。</summary>
+    ''' <summary>把含 § 代码的文本转换为带颜色与样式的 WPF Run 列表，可直接加入 MyListItem.Inlines。
+    ''' 完整支持对照表中的 §0-§f 十六色，以及 §k 混淆、§l 粗体、§m 删除线、§n 下划线、§o 斜体、§r 重置；
+    ''' 注：表中列出的背景色是 ANSI 终端的等效配色，Minecraft Java 版 § 代码本身只设置前景色与文字格式。</summary>
     Public Function MinecraftRuns(Text As String) As List(Of Run)
         Dim Result As New List(Of Run)
         If String.IsNullOrEmpty(Text) Then Return Result
         Dim Current As New Run With {.Text = ""}
         Dim CurrentColor As Color? = Nothing
-        Dim Bold As Boolean = False, Italic As Boolean = False, Underline As Boolean = False, Strike As Boolean = False
+        Dim Bold As Boolean = False, Italic As Boolean = False, Underline As Boolean = False, Strike As Boolean = False, Obfuscate As Boolean = False
         Dim I As Integer = 0
         While I < Text.Length
             If Text(I) = "§"c AndAlso I + 1 < Text.Length Then
                 Dim C = Char.ToLowerInvariant(Text(I + 1))
                 If IsMinecraftFormatCode(C) Then
                     If Current.Text.Length > 0 Then
-                        ApplyMinecraftStyle(Current, CurrentColor, Bold, Italic, Underline, Strike)
+                        ApplyMinecraftStyle(Current, CurrentColor, Bold, Italic, Underline, Strike, Obfuscate)
                         Result.Add(Current)
                         Current = New Run With {.Text = ""}
                     End If
@@ -335,14 +566,14 @@ Public Module ModJavaWorld
                         CurrentColor = MinecraftColors(C)
                     Else
                         Select Case C
-                            Case "k"c '随机乱码在启动器界面中无意义，仅忽略控制字符
+                            Case "k"c : Obfuscate = True
                             Case "l"c : Bold = True
                             Case "m"c : Strike = True
                             Case "n"c : Underline = True
                             Case "o"c : Italic = True
                             Case "r"c
                                 CurrentColor = Nothing
-                                Bold = False : Italic = False : Underline = False : Strike = False
+                                Bold = False : Italic = False : Underline = False : Strike = False : Obfuscate = False
                         End Select
                     End If
                     I += 2
@@ -353,13 +584,13 @@ Public Module ModJavaWorld
             I += 1
         End While
         If Current.Text.Length > 0 Then
-            ApplyMinecraftStyle(Current, CurrentColor, Bold, Italic, Underline, Strike)
+            ApplyMinecraftStyle(Current, CurrentColor, Bold, Italic, Underline, Strike, Obfuscate)
             Result.Add(Current)
         End If
         Return Result
     End Function
 
-    Private Sub ApplyMinecraftStyle(TxtRun As Run, ColorValue As Color?, Bold As Boolean, Italic As Boolean, Underline As Boolean, Strike As Boolean)
+    Private Sub ApplyMinecraftStyle(TxtRun As Run, ColorValue As Color?, Bold As Boolean, Italic As Boolean, Underline As Boolean, Strike As Boolean, Obfuscate As Boolean)
         If ColorValue.HasValue Then TxtRun.Foreground = New SolidColorBrush(ColorValue.Value)
         If Bold Then TxtRun.FontWeight = FontWeights.Bold
         If Italic Then TxtRun.FontStyle = FontStyles.Italic
@@ -369,7 +600,59 @@ Public Module ModJavaWorld
             If Strike Then Decos.Add(TextDecorations.Strikethrough)
             TxtRun.TextDecorations = Decos
         End If
+        If Obfuscate Then
+            Dim Source = TxtRun.Text
+            RegisterObfuscated(TxtRun, Source)
+            TxtRun.Text = ObfuscateText(Source)
+        End If
     End Sub
+
+#Region "§k 混淆（随机乱码）动态渲染"
+
+    Private Const ObfuscateChars As String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&()*+,-./:;<=>?@[]^_{|}~"
+    Private Shared ReadOnly ObfuscateRandom As New Random()
+    Private Shared ReadOnly ObfuscateEntries As New List(Of WeakReference)
+    Private Shared ObfuscateTimer As DispatcherTimer = Nothing
+
+    Private Class ObfuscateEntry
+        Public Source As String = ""
+        Public Target As Run = Nothing
+    End Class
+
+    Private Function ObfuscateText(Source As String) As String
+        Dim Sb As New StringBuilder(Source.Length)
+        For I = 1 To Source.Length
+            Sb.Append(ObfuscateChars(ObfuscateRandom.Next(ObfuscateChars.Length)))
+        Next
+        Return Sb.ToString()
+    End Function
+
+    Private Sub RegisterObfuscated(Target As Run, Source As String)
+        ObfuscateEntries.Add(New WeakReference(New ObfuscateEntry With {.Source = Source, .Target = Target}))
+        If ObfuscateTimer Is Nothing Then
+            ObfuscateTimer = New DispatcherTimer(DispatcherPriority.Background) With {.Interval = TimeSpan.FromMilliseconds(120)}
+            AddHandler ObfuscateTimer.Tick, AddressOf ObfuscateTick
+            ObfuscateTimer.Start()
+        End If
+    End Sub
+
+    Private Sub ObfuscateTick(sender As Object, e As EventArgs)
+        For I = ObfuscateEntries.Count - 1 To 0 Step -1
+            Dim Entry = TryCast(ObfuscateEntries(I).Target, ObfuscateEntry)
+            If Entry Is Nothing OrElse Entry.Target Is Nothing OrElse Entry.Target.Parent Is Nothing Then
+                ObfuscateEntries.RemoveAt(I)
+            Else
+                Entry.Target.Text = ObfuscateText(Entry.Source)
+            End If
+        Next
+        If ObfuscateEntries.Count = 0 AndAlso ObfuscateTimer IsNot Nothing Then
+            ObfuscateTimer.Stop()
+            RemoveHandler ObfuscateTimer.Tick, AddressOf ObfuscateTick
+            ObfuscateTimer = Nothing
+        End If
+    End Sub
+
+#End Region
 
 #End Region
 
