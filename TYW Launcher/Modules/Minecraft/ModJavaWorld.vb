@@ -610,9 +610,9 @@ Public Module ModJavaWorld
 #Region "§k 混淆（随机乱码）动态渲染"
 
     Private Const ObfuscateChars As String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&()*+,-./:;<=>?@[]^_{|}~"
-    Private Shared ReadOnly ObfuscateRandom As New Random()
-    Private Shared ReadOnly ObfuscateEntries As New List(Of WeakReference)
-    Private Shared ObfuscateTimer As DispatcherTimer = Nothing
+    Private ReadOnly ObfuscateRandom As New Random()
+    Private ReadOnly ObfuscateEntries As New List(Of WeakReference)
+    Private ObfuscateTimer As DispatcherTimer = Nothing
 
     Private Class ObfuscateEntry
         Public Source As String = ""
