@@ -7,6 +7,16 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 224 '1.1.48 正式版
+                Return ("1.1.48", New String() {
+                    "修复 TML 导出的自带启动器整合包（外层 zip 内含 modpack.mrpack / modpack.zip）无法直接解析的问题：现在会自动识别并直接安装内嵌整合包，不再要求选择空文件夹或换用附带启动器"})
+            Case 225 '1.1.48 快照版
+                Return ("1.1.48 快照版", New String() {
+                    "与正式版同步：直接解析自带启动器整合包中内嵌的 modpack.mrpack / modpack.zip"})
+            Case 226 '1.1.48 内测版
+                Return ("1.1.48 内测版", New String() {
+                    "与正式版同源：验证自带启动器整合包的直接解析与安装",
+                    "内测版不提供自动更新"})
             Case 221 '1.1.47 正式版
                 Return ("1.1.47", New String() {
                     "Java 版地图管理：导入单个地图时会询问自定义名称，支持 § 颜色与格式代码，直接确定则沿用默认地图名",

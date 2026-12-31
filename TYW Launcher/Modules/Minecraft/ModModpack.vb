@@ -32,6 +32,7 @@ Public Module ModModpack
         Logger.Info($"整合包安装请求：{If(File, "null")}")
         Dim Archive As ZipArchive = Nothing
         Dim ArchiveBaseFolder As String = ""
+        Dim InnerPackEntry As String = Nothing 'TML 自带启动器整合包中内嵌的 modpack.zip / modpack.mrpack 路径
         Try
             '字符校验
             Dim TargetFolder As String = $"{McFolderSelected}versions\{InstanceName}\"
@@ -53,7 +54,8 @@ Public Module ModModpack
                     End If
                 End If
                 If Archive.GetEntry("modpack.json") IsNot Nothing Then PackType = 1 : Exit Try 'HMCL 整合包
-                If Archive.GetEntry("modpack.zip") IsNot Nothing OrElse Archive.GetEntry("modpack.mrpack") IsNot Nothing Then PackType = 9 : Exit Try '带启动器的压缩包
+                If Archive.GetEntry("modpack.zip") IsNot Nothing Then PackType = 9 : InnerPackEntry = "modpack.zip" : Exit Try '带启动器的压缩包
+                If Archive.GetEntry("modpack.mrpack") IsNot Nothing Then PackType = 9 : InnerPackEntry = "modpack.mrpack" : Exit Try '带启动器的压缩包
                 '从一级目录判断整合包类型
                 For Each Entry In Archive.Entries
                     Dim PathSplits As String() = Entry.FullName.Split("/")
@@ -73,7 +75,9 @@ Public Module ModModpack
                         End If
                     End If
                     If PathSplits(1) = "modpack.json" Then PackType = 1 : Exit Try 'HMCL 整合包
-                    If PathSplits(1) = "modpack.zip" OrElse PathSplits(1) = "modpack.mrpack" Then PackType = 9 : Exit Try '带启动器的压缩包
+                    If PathSplits(1) = "modpack.zip" OrElse PathSplits(1) = "modpack.mrpack" Then
+                        PackType = 9 : InnerPackEntry = PathSplits(0) & "/" & PathSplits(1) : Exit Try '带启动器的压缩包
+                    End If
                 Next
             Catch ex As Exception
                 If ex.GetDisplay(True).Contains("Error.WinIOError") Then
@@ -104,6 +108,34 @@ Public Module ModModpack
                     Return InstallPackModrinth(File, Archive, ArchiveBaseFolder, InstanceName, Logo)
                 Case 9
                     Logger.Info("整合包种类：带启动器的压缩包")
+                    'TML 导出的整合包为外层 zip（附带启动器）+ 内嵌 modpack.mrpack / modpack.zip，
+                    '直接解出内嵌整合包并交给常规安装流程，无需选择空文件夹或换用附带启动器。
+                    If InnerPackEntry IsNot Nothing Then
+                        Dim InnerExt As String = PathUtils.GetExtension(InnerPackEntry)
+                        Dim InnerTemp As String = RequestTaskTempFolder() & "modpack." & InnerExt
+                        Try
+                            Using Src As Stream = Archive.GetEntry(InnerPackEntry).Open()
+                                Using Dst As Stream = IO.File.Create(InnerTemp)
+                                    Src.CopyTo(Dst)
+                                End Using
+                            End Using
+                        Catch ex As Exception
+                            Logger.Warn(ex, "提取内嵌整合包文件失败，回退到启动器压缩包安装流程")
+                            Return InstallPackLauncherPack(File, Archive, ArchiveBaseFolder)
+                        End Try
+                        '释放外层压缩包句柄后再递归安装，避免文件占用
+                        Archive.Dispose()
+                        Archive = Nothing
+                        Logger.Info($"直接解析内嵌整合包：{InnerPackEntry} → {InnerTemp}")
+                        Try
+                            Return ModpackInstall(InnerTemp, InstanceName, Logo)
+                        Catch ex As Exception
+                            If TypeOf ex Is OperationCanceledException Then Throw
+                            ex.ThrowIfCanceled()
+                            Logger.Warn(ex, "内嵌整合包直接解析失败，回退到启动器压缩包安装流程")
+                            Return InstallPackLauncherPack(File, Nothing, ArchiveBaseFolder)
+                        End Try
+                    End If
                     Return InstallPackLauncherPack(File, Archive, ArchiveBaseFolder)
                 Case Else
                     Logger.Info("整合包种类：未能识别，假定为压缩包")
