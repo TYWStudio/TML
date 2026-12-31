@@ -616,7 +616,7 @@ Public Module ModJavaWorld
 
 #Region "§k 混淆（随机乱码）动态渲染与 Minecraft 像素字体"
 
-    ''' <summary>Minecraft 风格像素字体（Ark Pixel 12px Mono zh-Hans，SIL OFL 1.1，含简体中文），用于渲染带 § 代码的名称。</summary>
+    ''' <summary>Minecraft 风格像素字体（Ark Pixel 12px Mono zh-Hans OTF 轮廓版，SIL OFL 1.1，含简体中文），用于渲染带 § 代码的名称。</summary>
     Private CachedMinecraftFont As FontFamily = Nothing
     Public ReadOnly Property MinecraftFont As FontFamily
         Get
@@ -644,10 +644,14 @@ Public Module ModJavaWorld
         Public Target As WeakReference(Of Run) = Nothing
     End Class
 
+    ''' <summary>按 Minecraft 的等宽规则生成混淆乱码：全角/中文字符占两个像素字符宽度，ASCII 占一个，避免中文被替换后宽度腰斩。</summary>
     Private Function ObfuscateText(Source As String) As String
-        Dim Sb As New StringBuilder(Source.Length)
-        For I = 1 To Source.Length
-            Sb.Append(ObfuscateChars(ObfuscateRandom.Next(ObfuscateChars.Length)))
+        Dim Sb As New StringBuilder(Source.Length * 2)
+        For Each Ch As Char In Source
+            Dim Width As Integer = If(AscW(Ch) > &HFF, 2, 1)
+            For N = 1 To Width
+                Sb.Append(ObfuscateChars(ObfuscateRandom.Next(ObfuscateChars.Length)))
+            Next
         Next
         Return Sb.ToString()
     End Function

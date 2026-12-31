@@ -826,7 +826,7 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Resources\Font.ttf" />
-    <Resource Include="Resources\Minecraft.ttf" />
+    <Resource Include="Resources\Minecraft.otf" />
     <None Include="Resources\Minecraft-OFL.txt" />
     <None Include="Resources\Help.zip" />
     <None Include="Resources\NAudio.dll" />
