@@ -177,7 +177,7 @@ Public Class MyListItem
         End Get
         Set(value As FontFamily)
             If value Is Nothing Then
-                LabTitle.ClearValue(FrameworkElement.FontFamilyProperty)
+                LabTitle.ClearValue(TextElement.FontFamilyProperty)
             Else
                 LabTitle.FontFamily = value
             End If
