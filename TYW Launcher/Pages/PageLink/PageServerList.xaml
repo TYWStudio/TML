@@ -40,7 +40,7 @@
                 <StackPanel Margin="20,17">
                     <TextBlock Margin="0,0,0,9" HorizontalAlignment="Center" Text="尚未添加服务器" FontSize="19" UseLayoutRounding="True" SnapsToDevicePixels="True" Foreground="{DynamicResource ColorBrush3}" x:Name="LabEmptyTitle" />
                     <Rectangle HorizontalAlignment="Stretch" Height="2" Fill="{DynamicResource ColorBrush3}" />
-                    <TextBlock Margin="10,10,10,0" TextWrapping="Wrap" x:Name="LabEmptyDesc" Text="添加你常玩的 Minecraft 服务器，点「打开」即可启动游戏并自动加入；把某个服务器设为默认后，平时直接点「启动游戏」也会自动连进去。" />
+                    <TextBlock Margin="10,10,10,0" TextWrapping="Wrap" x:Name="LabEmptyDesc" Text="添加你常玩的 Minecraft 服务器（同步写入当前版本目录的 servers.dat），点「打开」即可启动游戏并自动加入；把某个服务器设为默认后，平时直接点「启动游戏」也会自动连进去。" />
                     <Grid Margin="15,20,0,5" Height="35" HorizontalAlignment="Center">
                         <local:MyButton Height="35" HorizontalAlignment="Center" x:Name="BtnHintAdd" MinWidth="130" Text="添加服务器" Padding="13,0" ColorType="Highlight" />
                     </Grid>

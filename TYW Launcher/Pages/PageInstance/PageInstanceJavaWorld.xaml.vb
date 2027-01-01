@@ -16,7 +16,7 @@ Public Class PageInstanceJavaWorld
         If Instance Is Nothing OrElse Instance.IsBedrock Then Return
         AniControlEnabled += 1
         Try
-        LabNote.Text = "这些地图存放在当前版本的 saves 文件夹中，只对该版本生效（若开启版本隔离则与其他版本相互独立）。" & vbCrLf &
+        LabNote.Text = "自动跟随版本隔离：未开启版本隔离时读取 .minecraft\saves 根文件夹，开启版本隔离时读取该版本文件夹内的 saves（与其他版本相互独立）。" & vbCrLf &
                        "点击地图右侧的「打开」按钮即可启动当前版本并自动进入该地图（23w14a 及以上版本直达，旧版本会自动把该地图置顶到单人游戏列表首位）；也可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹，或直接把压缩包或文件夹拖进本页面导入（单地图导入时可自定义名称，支持 § 颜色与格式代码）；还可以把地图导出为 .zip 备份并查看实时进度；搜索支持地图名、文件夹、路径、版本、大小与日期，地图名称中的 §0-§f 颜色及 §k/§l/§m/§n/§o/§r 格式代码会自动渲染，图标取自 level.dat 中的 Icon 数据。"
         Finally
             AniControlEnabled -= 1

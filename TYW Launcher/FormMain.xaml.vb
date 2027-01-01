@@ -1192,7 +1192,6 @@ Public Class FormMain
         SetupExt = 4
         SetupStore = 5
         LinkMain = 0
-        LinkServerList = 1
         OtherHelp = 0
         OtherAbout = 1
         OtherTest = 2
@@ -1333,7 +1332,8 @@ Public Class FormMain
                     CType(FrmDownloadLeft.PanItem.Children(SubType), MyListItem).SetChecked(True, True, Stack = PageCurrent)
                 Case PageType.Link
                     If FrmLinkLeft Is Nothing Then FrmLinkLeft = New PageLinkLeft
-                    CType(FrmLinkLeft.PanItem.Children(SubType), MyListItem).SetChecked(True, True, Stack = PageCurrent)
+                    Dim TargetItem = FrmLinkLeft.PanItem.Children.OfType(Of MyListItem)().FirstOrDefault(Function(i) i.Tag IsNot Nothing AndAlso Val(i.Tag) = Val(SubType))
+                    If TargetItem IsNot Nothing Then TargetItem.SetChecked(True, True, Stack = PageCurrent)
                 Case PageType.Setup
                     If FrmSetupLeft Is Nothing Then FrmSetupLeft = New PageSetupLeft
                     CType(FrmSetupLeft.PanItem.Children(SubType), MyListItem).SetChecked(True, True, Stack = PageCurrent)
@@ -1347,7 +1347,8 @@ Public Class FormMain
             Select Case Stack.Page
                 Case PageType.InstanceSetup
                     If FrmInstanceLeft Is Nothing Then FrmInstanceLeft = New PageInstanceLeft
-                    CType(FrmInstanceLeft.PanItem.Children(SubType), MyListItem).SetChecked(True, True, Stack = PageCurrent)
+                    Dim TargetItem = FrmInstanceLeft.PanItem.Children.OfType(Of MyListItem)().FirstOrDefault(Function(i) i.Tag IsNot Nothing AndAlso Val(i.Tag) = Val(SubType))
+                    If TargetItem IsNot Nothing Then TargetItem.SetChecked(True, True, Stack = PageCurrent)
             End Select
             PageChangeActual(Stack, SubType)
         End If

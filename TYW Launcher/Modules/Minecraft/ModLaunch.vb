@@ -1591,7 +1591,7 @@ NextInstance:
         Dim Server As String = If(String.IsNullOrEmpty(CurrentLaunchOptions.ServerIp), Settings.Get(Of String)("VersionServerEnter", McInstanceSelected), CurrentLaunchOptions.ServerIp)
         If String.IsNullOrEmpty(Server) AndAlso String.IsNullOrEmpty(CurrentLaunchOptions.WorldFolder) Then
             '服务器列表中设为默认的服务器（版本设置里的自动进入服务器优先级更高）
-            Server = ModServerList.ServerAutoJoinAddress()
+            Server = ModServerList.ServerAutoJoinAddress(McInstanceSelected)
         End If
         If Not String.IsNullOrEmpty(CurrentLaunchOptions.WorldFolder) Then Server = ""
         If Server.Any Then

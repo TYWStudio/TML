@@ -3,7 +3,7 @@ Public Class PageLinkLeft
 
     Public PageID As FormMain.PageSubType = FormMain.PageSubType.LinkMain
 
-    Private Sub PageCheck(sender As FrameworkElement, e As RouteEventArgs) Handles ItemLinkRoom.Check, ItemServerList.Check
+    Private Sub PageCheck(sender As FrameworkElement, e As RouteEventArgs) Handles ItemLinkRoom.Check
         If sender.Tag IsNot Nothing Then PageChange(Val(sender.Tag))
     End Sub
 
@@ -13,9 +13,6 @@ Public Class PageLinkLeft
             Case FormMain.PageSubType.LinkMain
                 If FrmLinkMain Is Nothing Then FrmLinkMain = New PageLinkMain
                 Return FrmLinkMain
-            Case FormMain.PageSubType.LinkServerList
-                If FrmServerList Is Nothing Then FrmServerList = New PageServerList
-                Return FrmServerList
             Case Else
                 Throw New Exception("未知的联机子页面种类：" & ID)
         End Select
@@ -52,22 +49,8 @@ Public Class PageLinkLeft
         }, "PageLeft PageChange")
     End Sub
 
-    Public Sub Refresh_Click(sender As Object, e As EventArgs)
-        Refresh(Val(sender.Tag))
-    End Sub
-
     Public Sub Refresh() Implements IRefreshable.Refresh
-        Refresh(FrmMain.PageCurrentSub)
-    End Sub
-
-    Public Sub Refresh(SubType As FormMain.PageSubType)
-        Select Case SubType
-            Case FormMain.PageSubType.LinkServerList
-                FrmServerList?.ReloadList()
-                ItemServerList.Checked = True
-            Case Else
-                ItemLinkRoom.Checked = True
-        End Select
+        ItemLinkRoom.Checked = True
     End Sub
 
 End Class

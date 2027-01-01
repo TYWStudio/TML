@@ -15,7 +15,7 @@ Public Class PageServerList
     Private Sub PageLoaded() Handles Me.Loaded
         AniControlEnabled += 1
         Try
-            LabNote.Text = "服务器列表保存在启动器数据中，与版本无关。点击「打开」会切回主页、启动当前版本并自动加入该服务器；把服务器设为默认后，平时在启动页点「启动游戏」也会自动连入（版本设置里的「自动进入服务器」优先级更高）。"
+            LabNote.Text = "此列表直接读取当前版本对应的 Minecraft servers.dat：未开启版本隔离时为 .minecraft 根目录，开启版本隔离时为该版本文件夹。点击「打开」会切回主页、启动当前版本并自动加入服务器；设为默认后，平时点「启动游戏」也会自动连入（版本设置里的「自动进入服务器」优先级更高）。"
         Finally
             AniControlEnabled -= 1
         End Try
@@ -27,7 +27,7 @@ Public Class PageServerList
     Private ReadOnly LatencyMap As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
 
     Public Sub ReloadList()
-        Dim Store = ModServerList.ServerListLoad()
+        Dim Store = ModServerList.ServerListLoad(SelectedMcInstance)
         RunInUi(Sub()
                     DataStore = Store
                     AllServers = Store.Servers
@@ -144,10 +144,10 @@ Public Class PageServerList
 
     Private Sub SetDefault(Server As ServerEntry)
         If Server Is Nothing Then Return
-        Dim Store = ModServerList.ServerListLoad()
+        Dim Store = ModServerList.ServerListLoad(SelectedMcInstance)
         Dim Cancel As Boolean = (Store.AutoJoinId = Server.Id)
         Store.AutoJoinId = If(Cancel, "", Server.Id)
-        ModServerList.ServerListSave(Store)
+        ModServerList.ServerListSave(Store, SelectedMcInstance)
         '同步当前版本的「自动进入服务器」设置，避免旧值覆盖默认服务器
         Dim Instance = SelectedMcInstance
         If Instance IsNot Nothing AndAlso Not Instance.IsBedrock Then
@@ -185,7 +185,7 @@ Public Class PageServerList
         Dim DescInput = MyMsgBoxInput("备注（可选）", "填写服务器简介、游戏规则等；直接确定可留空。", OldDesc, HintText:="例如： Survival · 纯净生存")
         If DescInput Is Nothing Then Return
 
-        Dim Store = ModServerList.ServerListLoad()
+        Dim Store = ModServerList.ServerListLoad(SelectedMcInstance)
         If IsEdit Then
             Dim Target = Store.Servers.FirstOrDefault(Function(s) s.Id = Server.Id)
             If Target Is Nothing Then Target = Server
@@ -193,6 +193,7 @@ Public Class PageServerList
             Target.Address = Normalized
             Target.Version = VersionInput.Trim()
             Target.Description = DescInput.Trim()
+            Target.Id = ModServerList.ServerId(Name, Normalized)
         Else
             Store.Servers.Add(New ServerEntry With {
                 .Id = Guid.NewGuid().ToString("N"),
@@ -202,7 +203,7 @@ Public Class PageServerList
                 .Description = DescInput.Trim()
             })
         End If
-        ModServerList.ServerListSave(Store)
+        ModServerList.ServerListSave(Store, SelectedMcInstance)
         DataStore = Store
         AllServers = Store.Servers
         RenderFilteredList()
@@ -212,14 +213,14 @@ Public Class PageServerList
     Private Sub DeleteServer(Server As ServerEntry)
         If Server Is Nothing Then Return
         If MyMsgBox($"确定要删除服务器「{Server.Name}」（{Server.Address}）吗？", "删除服务器", "删除", "取消", IsWarn:=True) <> 1 Then Return
-        Dim Store = ModServerList.ServerListLoad()
+        Dim Store = ModServerList.ServerListLoad(SelectedMcInstance)
         Store.Servers.RemoveAll(Function(s) s.Id = Server.Id)
         If Store.AutoJoinId = Server.Id Then
             Store.AutoJoinId = ""
             Dim Instance = SelectedMcInstance
             If Instance IsNot Nothing AndAlso Not Instance.IsBedrock Then Settings.Set("VersionServerEnter", "", Instance)
         End If
-        ModServerList.ServerListSave(Store)
+        ModServerList.ServerListSave(Store, SelectedMcInstance)
         LatencyMap.Remove(Server.Id)
         DataStore = Store
         AllServers = Store.Servers
@@ -232,7 +233,7 @@ Public Class PageServerList
     End Sub
 
     Private Sub BtnPlayDefault_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnPlayDefault.Click
-        Dim Store = ModServerList.ServerListLoad()
+        Dim Store = ModServerList.ServerListLoad(SelectedMcInstance)
         Dim Target = Store.Servers.FirstOrDefault(Function(s) s.Id = Store.AutoJoinId)
         If Target Is Nothing Then
             Hint("还没有设置默认服务器，请先给一个服务器点「设为默认」！", HintType.Blue)

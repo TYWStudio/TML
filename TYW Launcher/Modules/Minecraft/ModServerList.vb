@@ -1,61 +1,141 @@
 Imports Newtonsoft.Json
-Imports Newtonsoft.Json.Linq
+Imports System.IO.Compression
 Imports System.Net.Sockets
+Imports System.Security.Cryptography
+Imports System.Text
 
-''' <summary>一条常用 Minecraft 服务器记录。</summary>
+''' <summary>一条常用 Minecraft 服务器记录，名称与地址与游戏目录的 servers.dat 同步。</summary>
 Public Class ServerEntry
     Public Property Id As String = ""
     Public Property Name As String = ""
     Public Property Address As String = ""
     Public Property Version As String = ""
     Public Property Description As String = ""
+    Public Property Icon As String = ""
+    Public Property AcceptTextures As Boolean = False
 End Class
 
-''' <summary>服务器列表持久化数据结构。</summary>
+''' <summary>服务器列表的启动器扩展元数据（默认自动加入、版本与备注）。</summary>
 Public Class ServerListStore
     Public Property Version As Integer = 1
     Public Property AutoJoinId As String = ""
     Public Property Servers As New List(Of ServerEntry)
 End Class
 
-''' <summary>全局服务器列表存储与地址校验。</summary>
+''' <summary>
+''' 服务器列表管理。列表本体直接读写 Minecraft 的 servers.dat：
+''' 未开启版本隔离时使用 .minecraft\servers.dat，开启版本隔离时使用该版本隔离目录内的 servers.dat；
+''' 启动器的扩展字段（默认自动加入、版本、备注）单独保存在 ServerList.json 中。
+''' </summary>
 Public Module ModServerList
 
-    Private ReadOnly Property StorePath As String
+    Private ReadOnly Property MetaPath As String
         Get
             Return Paths.AppDataThenName & "ServerList.json"
         End Get
     End Property
 
-    Public Function ServerListLoad() As ServerListStore
+    ''' <summary>当前版本对应的 servers.dat 路径。未开启版本隔离时即 .minecraft 根目录。</summary>
+    Public Function ServerListDatPath(Optional Instance As McInstance = Nothing) As String
+        Dim Target = If(Instance, McInstanceSelected)
+        If Target Is Nothing Then Return PathUtils.AddSlashSuffix(McFolderSelected) & "servers.dat"
+        Dim Unused = Target.PathIndie '触发版本隔离自动判定，未隔离时返回 McFolderSelected
+        Return PathUtils.AddSlashSuffix(Target.PathIndie) & "servers.dat"
+    End Function
+
+    ''' <summary>由名称与地址生成稳定的条目 ID，用于关联 servers.dat 与扩展元数据。</summary>
+    Public Function ServerId(Name As String, Address As String) As String
+        Using Md5 = MD5.Create()
+            Dim Hash = Md5.ComputeHash(Encoding.UTF8.GetBytes(If(Name, "") & ChrW(0) & If(Address, "")))
+            Return BitConverter.ToString(Hash).Replace("-", "").ToLowerInvariant()
+        End Using
+    End Function
+
+    Private Function MetaLoad() As ServerListStore
         Try
-            If Not FileUtils.Exists(StorePath) Then Return New ServerListStore()
-            Dim Json = FileUtils.ReadAsString(StorePath)
+            If Not FileUtils.Exists(MetaPath) Then Return New ServerListStore()
+            Dim Json = FileUtils.ReadAsString(MetaPath)
             If String.IsNullOrWhiteSpace(Json) Then Return New ServerListStore()
             Dim Data = JsonConvert.DeserializeObject(Of ServerListStore)(Json)
             If Data Is Nothing Then Return New ServerListStore()
             If Data.Servers Is Nothing Then Data.Servers = New List(Of ServerEntry)()
+            Dim OldAutoJoin = Data.AutoJoinId
             For Each Item In Data.Servers
-                If String.IsNullOrEmpty(Item.Id) Then Item.Id = Guid.NewGuid().ToString("N")
                 If Item.Address Is Nothing Then Item.Address = ""
                 If Item.Name Is Nothing Then Item.Name = ""
+                Dim NewId = ServerId(Item.Name, Item.Address)
+                If OldAutoJoin = Item.Id Then Data.AutoJoinId = NewId '从旧的随机 ID 迁移到确定性 ID
+                Item.Id = NewId
             Next
             Return Data
         Catch ex As Exception
-            Logger.Warn(ex, "读取服务器列表失败")
+            Logger.Warn(ex, "读取服务器列表扩展信息失败")
             Return New ServerListStore()
         End Try
     End Function
 
-    Public Sub ServerListSave(Data As ServerListStore)
+    Private Sub MetaSave(Data As ServerListStore)
         If Data Is Nothing Then Return
         DirectoryUtils.Create(Paths.AppDataThenName)
-        FileUtils.Write(StorePath, JsonConvert.SerializeObject(Data, Formatting.Indented))
+        FileUtils.Write(MetaPath, JsonConvert.SerializeObject(Data, Formatting.Indented))
+    End Sub
+
+    ''' <summary>读取指定版本对应目录的 servers.dat，并合并启动器扩展元数据。</summary>
+    Public Function ServerListLoad(Optional Instance As McInstance = Nothing) As ServerListStore
+        Dim Meta = MetaLoad()
+        Dim DatPath = ServerListDatPath(Instance)
+        Dim Result As New ServerListStore With {.Version = Meta.Version, .AutoJoinId = Meta.AutoJoinId}
+        If IO.File.Exists(DatPath) Then
+            Try
+                Dim Entries = ServerDatRead(IO.File.ReadAllBytes(DatPath))
+                For Each E In Entries
+                    E.Id = ServerId(E.Name, E.Address)
+                    Dim Extra = Meta.Servers.FirstOrDefault(Function(m) m.Id = E.Id)
+                    If Extra IsNot Nothing Then
+                        E.Version = Extra.Version
+                        E.Description = Extra.Description
+                    End If
+                Next
+                Result.Servers = Entries
+                Return Result
+            Catch ex As Exception
+                Logger.Warn(ex, "解析 servers.dat 失败：" & DatPath)
+            End Try
+        End If
+        'servers.dat 不存在或解析失败时回退到扩展元数据，避免已有列表凭空消失
+        Result.Servers = Meta.Servers
+        Return Result
+    End Function
+
+    ''' <summary>把服务器列表写回指定版本对应目录的 servers.dat，并保存启动器扩展元数据。</summary>
+    Public Sub ServerListSave(Data As ServerListStore, Optional Instance As McInstance = Nothing)
+        If Data Is Nothing Then Return
+        For Each Item In Data.Servers
+            If String.IsNullOrEmpty(Item.Id) Then Item.Id = ServerId(Item.Name, Item.Address)
+        Next
+        Try
+            Dim DatPath = ServerListDatPath(Instance)
+            DirectoryUtils.Create(IO.Path.GetDirectoryName(DatPath))
+            Dim Bytes = ServerDatWrite(Data.Servers)
+            Dim Temp = DatPath & ".tmplist"
+            Try
+                IO.File.WriteAllBytes(Temp, Bytes)
+                IO.File.Copy(Temp, DatPath, True)
+            Finally
+                Try
+                    If IO.File.Exists(Temp) Then IO.File.Delete(Temp)
+                Catch
+                End Try
+            End Try
+        Catch ex As Exception
+            Logger.Error(ex, "写入 servers.dat 失败")
+        End Try
+        MetaSave(Data)
     End Sub
 
     ''' <summary>获取被设为「默认自动加入」的服务器地址；若未设置或已删除则返回空串。</summary>
-    Public Function ServerAutoJoinAddress() As String
-        Dim Data = ServerListLoad()
+    Public Function ServerAutoJoinAddress(Optional Instance As McInstance = Nothing) As String
+        Dim Data = ServerListLoad(Instance)
         If String.IsNullOrEmpty(Data.AutoJoinId) Then Return ""
         Dim Target = Data.Servers.FirstOrDefault(Function(s) s.Id = Data.AutoJoinId)
         If Target Is Nothing Then Return ""
@@ -111,5 +191,201 @@ Public Module ModServerList
             Return -1
         End Try
     End Function
+
+#Region "servers.dat（GZip + NBT）读写"
+
+    Private Function ServerDatRead(Bytes As Byte()) As List(Of ServerEntry)
+        Dim Raw As Byte() = Bytes
+        If Bytes.Length >= 2 AndAlso Bytes(0) = &H1F AndAlso Bytes(1) = &H8B Then
+            Using MS As New IO.MemoryStream(Bytes), GZ As New GZipStream(MS, CompressionMode.Decompress), Out As New IO.MemoryStream()
+                GZ.CopyTo(Out)
+                Raw = Out.ToArray()
+            End Using
+        End If
+        Dim Root = New NbtReader(Raw).ReadRoot()
+        Dim Result As New List(Of ServerEntry)()
+        If Not Root.ContainsKey("servers") Then Return Result
+        Dim List = TryCast(Root("servers"), List(Of Object))
+        If List Is Nothing Then Return Result
+        For Each Obj In List
+            Dim Map = TryCast(Obj, Dictionary(Of String, Object))
+            If Map Is Nothing Then Continue For
+            Dim Name = If(TryCast(If(Map.ContainsKey("name"), Map("name"), Nothing), String), "")
+            Dim Address = If(TryCast(If(Map.ContainsKey("ip"), Map("ip"), Nothing), String), "")
+            If String.IsNullOrWhiteSpace(Name) AndAlso String.IsNullOrWhiteSpace(Address) Then Continue For
+            Dim Icon = If(TryCast(If(Map.ContainsKey("icon"), Map("icon"), Nothing), String), "")
+            Dim Accept As Boolean = False
+            If Map.ContainsKey("acceptTextures") AndAlso TypeOf Map("acceptTextures") Is Byte Then
+                Accept = CByte(Map("acceptTextures")) <> 0
+            End If
+            Result.Add(New ServerEntry With {.Name = Name, .Address = Address, .Icon = Icon, .AcceptTextures = Accept})
+        Next
+        Return Result
+    End Function
+
+    Private Function ServerDatWrite(Servers As IEnumerable(Of ServerEntry)) As Byte()
+        Dim Items = Servers.ToList()
+        Using Out As New IO.MemoryStream(), W As New IO.BinaryWriter(Out, Encoding.UTF8)
+            W.Write(CByte(10)) : WriteNbtString(W, "")
+            W.Write(CByte(9)) : WriteNbtString(W, "servers") : W.Write(CByte(10))
+            WriteNbtInt(W, Items.Count)
+            For Each Item In Items
+                W.Write(CByte(8)) : WriteNbtString(W, "name") : WriteNbtString(W, Item.Name)
+                W.Write(CByte(8)) : WriteNbtString(W, "ip") : WriteNbtString(W, Item.Address)
+                If Not String.IsNullOrEmpty(Item.Icon) Then
+                    W.Write(CByte(8)) : WriteNbtString(W, "icon") : WriteNbtString(W, Item.Icon)
+                End If
+                If Item.AcceptTextures Then
+                    W.Write(CByte(1)) : WriteNbtString(W, "acceptTextures") : W.Write(CByte(1))
+                End If
+                W.Write(CByte(0))
+            Next
+            W.Write(CByte(0))
+            W.Flush()
+            Dim Raw = Out.ToArray()
+            Using Compressed As New IO.MemoryStream()
+                Using GZ As New GZipStream(Compressed, CompressionMode.Compress, True)
+                    GZ.Write(Raw, 0, Raw.Length)
+                End Using
+                Return Compressed.ToArray()
+            End Using
+        End Using
+    End Function
+
+    Private Sub WriteNbtInt(W As IO.BinaryWriter, Value As Integer)
+        W.Write(CByte((Value >> 24) And &HFF))
+        W.Write(CByte((Value >> 16) And &HFF))
+        W.Write(CByte((Value >> 8) And &HFF))
+        W.Write(CByte(Value And &HFF))
+    End Sub
+
+    Private Sub WriteNbtString(W As IO.BinaryWriter, Value As String)
+        Dim B = Encoding.UTF8.GetBytes(If(Value, ""))
+        W.Write(CByte((B.Length >> 8) And &HFF))
+        W.Write(CByte(B.Length And &HFF))
+        W.Write(B)
+    End Sub
+
+    Private Class NbtReader
+        Private ReadOnly Data As Byte()
+        Private Pos As Integer = 0
+
+        Public Sub New(Bytes As Byte())
+            Data = Bytes
+        End Sub
+
+        Public Function ReadByte() As Byte
+            If Pos >= Data.Length Then Throw New EndOfStreamException()
+            Dim B = Data(Pos)
+            Pos += 1
+            Return B
+        End Function
+
+        Public Function ReadShort() As Short
+            If Pos + 2 > Data.Length Then Throw New EndOfStreamException()
+            Dim B = ReadBytes(2)
+            If BitConverter.IsLittleEndian Then Array.Reverse(B)
+            Return BitConverter.ToInt16(B, 0)
+        End Function
+
+        Public Function ReadInt() As Integer
+            Dim B = ReadBytes(4)
+            If BitConverter.IsLittleEndian Then Array.Reverse(B)
+            Return BitConverter.ToInt32(B, 0)
+        End Function
+
+        Public Function ReadLong() As Long
+            Dim B = ReadBytes(8)
+            If BitConverter.IsLittleEndian Then Array.Reverse(B)
+            Return BitConverter.ToInt64(B, 0)
+        End Function
+
+        Public Function ReadString() As String
+            Dim Len = ReadShort()
+            If Len < 0 Then Throw New InvalidDataException("NBT 字符串长度为负")
+            Return Encoding.UTF8.GetString(ReadBytes(Len))
+        End Function
+
+        Public Function ReadRoot() As Dictionary(Of String, Object)
+            If ReadByte() <> 10 Then Throw New InvalidDataException("servers.dat 不是有效的 NBT 复合标签")
+            Dim Unused = ReadString()
+            Return ReadCompound()
+        End Function
+
+        Public Function ReadCompound() As Dictionary(Of String, Object)
+            Dim Map As New Dictionary(Of String, Object)(StringComparer.Ordinal)
+            Do
+                Dim TagType = ReadByte()
+                If TagType = 0 Then Return Map
+                Dim Name = ReadString()
+                Map(Name) = ReadPayload(TagType)
+            Loop
+        End Function
+
+        Public Function ReadPayload(TagType As Byte) As Object
+            Select Case TagType
+                Case 1
+                    Return ReadByte()
+                Case 2
+                    Return ReadShort()
+                Case 3
+                    Return ReadInt()
+                Case 4
+                    Return ReadLong()
+                Case 5
+                    Dim B = ReadBytes(4)
+                    If BitConverter.IsLittleEndian Then Array.Reverse(B)
+                    Return BitConverter.ToSingle(B, 0)
+                Case 6
+                    Dim B = ReadBytes(8)
+                    If BitConverter.IsLittleEndian Then Array.Reverse(B)
+                    Return BitConverter.ToDouble(B, 0)
+                Case 7
+                    Return ReadBytes(ReadInt())
+                Case 8
+                    Return ReadString()
+                Case 9
+                    Dim ElemType = ReadByte()
+                    Dim Count = ReadInt()
+                    Dim List As New List(Of Object)()
+                    For i = 1 To Count
+                        List.Add(ReadPayload(ElemType))
+                    Next
+                    Return List
+                Case 10
+                    Return ReadCompound()
+                Case 11
+                    Dim Count = ReadInt()
+                    If Count = 0 Then Return New Integer() {}
+                    Dim Arr(Count - 1) As Integer
+                    For i = 0 To Count - 1
+                        Arr(i) = ReadInt()
+                    Next
+                    Return Arr
+                Case 12
+                    Dim Count = ReadInt()
+                    If Count = 0 Then Return New Long() {}
+                    Dim Arr(Count - 1) As Long
+                    For i = 0 To Count - 1
+                        Arr(i) = ReadLong()
+                    Next
+                    Return Arr
+                Case Else
+                    Throw New InvalidDataException("不支持的 NBT 标签类型：" & TagType)
+            End Select
+        End Function
+
+        Private Function ReadBytes(Count As Integer) As Byte()
+            If Count < 0 OrElse Pos + Count > Data.Length Then Throw New EndOfStreamException()
+            If Count = 0 Then Return New Byte() {}
+            Dim B(Count - 1) As Byte
+            Array.Copy(Data, Pos, B, 0, Count)
+            Pos += Count
+            Return B
+        End Function
+
+    End Class
+
+#End Region
 
 End Module
