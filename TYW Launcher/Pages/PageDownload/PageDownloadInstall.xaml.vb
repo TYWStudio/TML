@@ -49,7 +49,7 @@ Public Class PageDownloadInstall
     Private BedrockCardLoaded As Boolean = False
 
     ''' <summary>
-    ''' 在后台加载基岩版版本列表，完成后往 PanMinecraft 追加「基岩版 正式版」「基岩版 预览版」两张栏目卡片。
+    ''' 在后台加载基岩版版本列表，完成后往 PanBedrock 追加「基岩版 正式版」「基岩版 预览版」两张栏目卡片。
     ''' </summary>
     Private Sub BedrockCardLoad()
         BedrockCardLoaded = True
@@ -66,6 +66,7 @@ Public Class PageDownloadInstall
     ''' <summary>构建基岩版栏目卡片（UI 线程）。</summary>
     Private Sub BedrockCardBuild()
         Try
+            PanBedrock.Children.Clear()
             If ModBedrock.VersionList Is Nothing OrElse Not ModBedrock.VersionList.Any Then Return
             Dim BestArch As String = ModBedrock.BedrockBestArch()
             Dim Channels = {New KeyValuePair(Of String, Boolean)("基岩版 正式版", False),
@@ -125,7 +126,7 @@ Public Class PageDownloadInstall
                     Stack.Children.Add(Item)
                 Next
                 Card.IsSwapped = True
-                PanMinecraft.Children.Add(Card)
+                PanBedrock.Children.Add(Card)
             Next
         Catch ex As Exception
             Logger.Error(ex, "构建基岩版栏目失败")
