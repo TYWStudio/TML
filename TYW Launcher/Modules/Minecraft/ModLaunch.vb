@@ -10,6 +10,12 @@
         ''' </summary>
         Public ServerIp As String = Nothing
         ''' <summary>
+        ''' 强制指定启动后直接打开的单人游戏地图文件夹名（saves 下的目录名）。
+        ''' 23w14a 及以上版本通过 --quickPlaySingleplayer 直接进图；旧版本会置顶地图并给出提示。
+        ''' 默认值：Nothing。
+        ''' </summary>
+        Public WorldFolder As String = Nothing
+        ''' <summary>
         ''' 将启动脚本保存到该地址，然后取消启动。这同时会改变启动时的提示等。
         ''' 默认值：Nothing。不保存。
         ''' </summary>
@@ -1568,8 +1574,22 @@ NextInstance:
         '全屏
         If Settings.Get(Of Integer)("LaunchArgumentWindowType") = 0 Then Args.Add("--fullscreen")
 
+        '自动打开指定地图（与自动进入服务器互斥，地图优先）
+        If Not String.IsNullOrEmpty(CurrentLaunchOptions.WorldFolder) Then
+            If McInstanceSelected.ReleaseTime > New Date(2023, 4, 4) Then
+                Args.Add("--quickPlaySingleplayer") : Args.Add(CurrentLaunchOptions.WorldFolder)
+            Else
+                Hint("该 Minecraft 版本不支持直接指定地图，已将目标地图置顶到单人游戏列表，进入游戏后点击第一个世界即可。", HintType.Blue)
+            End If
+        End If
+
         '自动进入服务器
         Dim Server As String = If(String.IsNullOrEmpty(CurrentLaunchOptions.ServerIp), Settings.Get(Of String)("VersionServerEnter", McInstanceSelected), CurrentLaunchOptions.ServerIp)
+        If String.IsNullOrEmpty(Server) AndAlso String.IsNullOrEmpty(CurrentLaunchOptions.WorldFolder) Then
+            '服务器列表中设为默认的服务器（版本设置里的自动进入服务器优先级更高）
+            Server = ModServerList.ServerAutoJoinAddress()
+        End If
+        If Not String.IsNullOrEmpty(CurrentLaunchOptions.WorldFolder) Then Server = ""
         If Server.Any Then
             If McInstanceSelected.ReleaseTime > New Date(2023, 4, 4) Then
                 'QuickPlay

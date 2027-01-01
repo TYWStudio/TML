@@ -390,7 +390,9 @@ EndHint:
     Public FrmSpeedRight As PageSpeedRight
 
     '联机页面声明
+    Public FrmLinkLeft As PageLinkLeft
     Public FrmLinkMain As PageLinkMain
+    Public FrmServerList As PageServerList
 
     '下载页面声明
     Public FrmDownloadLeft As PageDownloadLeft

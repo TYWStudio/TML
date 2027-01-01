@@ -331,6 +331,20 @@ Public Module ModJavaWorld
     ''' <summary>改写地图 level.dat 中的 LevelName（支持 § 颜色与格式代码），保留其它所有 NBT 标签不变。</summary>
     Public Sub JavaWorldRenameLevelName(WorldPath As String, NewName As String)
         If String.IsNullOrEmpty(NewName) Then Return
+        JavaWorldRewriteLevelDat(WorldPath, NewName)
+    End Sub
+
+    ''' <summary>
+    ''' 将地图 level.dat 的 LastPlayed 设为当前时间，使其在旧版 Minecraft 的单人游戏世界列表顶部。
+    ''' 旧版（23w14a 之前）不支持 --quickPlaySingleplayer 启动参数，用此方式作为兼容方案。
+    ''' </summary>
+    Public Sub JavaWorldTouchLastPlayed(WorldPath As String)
+        JavaWorldRewriteLevelDat(WorldPath, Nothing, True, Date.UtcNow.ToFileTimeUtc())
+    End Sub
+
+    ''' <summary>重写 level.dat 中的 LevelName / LastPlayed，完整保留其它 NBT 标签与数值。</summary>
+    Private Sub JavaWorldRewriteLevelDat(WorldPath As String, Optional NewName As String = Nothing,
+                                         Optional TouchLastPlayed As Boolean = False, Optional LastPlayed As Long = 0)
         Dim LevelDat As String = PathUtils.AddSlashSuffix(WorldPath) & "level.dat"
         If Not IO.File.Exists(LevelDat) Then Throw New FileNotFoundException("未找到 level.dat", LevelDat)
         Dim Bytes = IO.File.ReadAllBytes(LevelDat)
@@ -345,7 +359,7 @@ Public Module ModJavaWorld
         End If
         Dim Rewritten As Byte()
         Using Out As New MemoryStream(), Writer As New BinaryWriter(Out, Encoding.UTF8)
-            Dim Rewriter As New NbtRewriter(Raw, Writer, NewName)
+            Dim Rewriter As New NbtRewriter(Raw, Writer, NewName, TouchLastPlayed, LastPlayed)
             Rewriter.Rewrite()
             Writer.Flush()
             Rewritten = Out.ToArray()
@@ -357,7 +371,7 @@ Public Module ModJavaWorld
             End Using
             Compressed = Out.ToArray()
         End Using
-        Dim TempFile As String = LevelDat & ".rename.tmp"
+        Dim TempFile As String = LevelDat & ".rewrite.tmp"
         Try
             IO.File.WriteAllBytes(TempFile, Compressed)
             IO.File.Copy(TempFile, LevelDat, True)
@@ -369,18 +383,23 @@ Public Module ModJavaWorld
         End Try
     End Sub
 
-    ''' <summary>只重写 LevelName 字符串的 NBT 重编码写入器，完整保留其它标签与数值。</summary>
+    ''' <summary>只重写 LevelName 字符串与（可选）LastPlayed 长整数的 NBT 重编码写入器，完整保留其它标签与数值。</summary>
     Private Class NbtRewriter
         Private ReadOnly Data As Byte()
         Private ReadOnly Writer As BinaryWriter
         Private ReadOnly NewName As String
+        Private ReadOnly TouchLastPlayed As Boolean
+        Private ReadOnly NewLastPlayed As Long
         Private Pos As Integer = 0
         Public Replaced As Boolean = False
 
-        Public Sub New(Bytes As Byte(), Target As BinaryWriter, Name As String)
+        Public Sub New(Bytes As Byte(), Target As BinaryWriter, Name As String,
+                       Optional TouchLast As Boolean = False, Optional LastPlayedValue As Long = 0)
             Data = Bytes
             Writer = Target
             NewName = Name
+            TouchLastPlayed = TouchLast
+            NewLastPlayed = LastPlayedValue
         End Sub
 
         Private Function ReadByte() As Byte
@@ -413,7 +432,11 @@ Public Module ModJavaWorld
             Dim RootType = ReadByte()
             Writer.Write(RootType)
             If RootType <> 10 Then Throw New Exception("level.dat 不是有效的 NBT 复合标签")
-            WritePayload(RootType, "", 0)
+            '根复合标签后紧跟一个 TAG_String 名称（通常为空串），必须先原样读写，
+            '否则其两字节长度会被误判为 TAG_End，导致重写后的 level.dat 变成空 NBT。
+            Dim RootName = ReadString()
+            WriteString(RootName)
+            WritePayload(RootType, RootName, 0)
         End Sub
 
         Private Sub WritePayload(TagType As Byte, Name As String, Depth As Integer)
@@ -446,7 +469,18 @@ Public Module ModJavaWorld
                     Next
                 Case 1, 2, 3, 4, 5, 6
                     Dim Unit As Integer = If(TagType = 1, 1, If(TagType = 2, 2, If(TagType = 3 OrElse TagType = 4 OrElse TagType = 5, 4, 8)))
-                    Writer.Write(ReadBytes(Unit))
+                    If TagType = 4 AndAlso TouchLastPlayed AndAlso Name = "LastPlayed" Then
+                        Dim Buf = ReadBytes(8)
+                        Dim V = NewLastPlayed
+                        For I = 7 To 0 Step -1
+                            Buf(I) = CByte(V And &HFF)
+                            V >>= 8
+                        Next
+                        Writer.Write(Buf)
+                        Replaced = True
+                    Else
+                        Writer.Write(ReadBytes(Unit))
+                    End If
                 Case 7, 11, 12 'TAG_ByteArray / TAG_IntArray / TAG_LongArray
                     Dim Len = ReadInt32()
                     Dim Unit As Integer = If(TagType = 7, 1, If(TagType = 11, 4, 8))

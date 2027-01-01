@@ -3,6 +3,8 @@ Public Class PageInstanceJavaWorld
 
     '没有自定义图标时显示的默认地图图标
     Private Const DefaultMapLogo As String = "M20.5 3l-.16.03L15 5.1 9 3 3.38 4.9c-.22.07-.38.25-.38.48V21c0 .28.22.5.5.5l.16-.03L9 19.5l6 2.1 5.62-1.9c.22-.07.38-.25.38-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"
+    '「打开」播放三角图标
+    Private Const PlayMapLogo As String = "M256 128L896 512 256 896Z"
 
     Private ReadOnly Property Instance As McInstance
         Get
@@ -15,7 +17,7 @@ Public Class PageInstanceJavaWorld
         AniControlEnabled += 1
         Try
         LabNote.Text = "这些地图存放在当前版本的 saves 文件夹中，只对该版本生效（若开启版本隔离则与其他版本相互独立）。" & vbCrLf &
-                       "可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹，也可以直接把压缩包或文件夹拖进本页面导入（单地图导入时可自定义名称，支持 § 颜色与格式代码）；还可以把地图导出为 .zip 备份并查看实时进度；搜索支持地图名、文件夹、路径、版本、大小与日期，地图名称中的 §0-§f 颜色及 §k/§l/§m/§n/§o/§r 格式代码会自动渲染，图标取自 level.dat 中的 Icon 数据。"
+                       "点击地图右侧的「打开」按钮即可启动当前版本并自动进入该地图（23w14a 及以上版本直达，旧版本会自动把该地图置顶到单人游戏列表首位）；也可以导入 .zip 地图压缩包或包含 level.dat 的地图文件夹，或直接把压缩包或文件夹拖进本页面导入（单地图导入时可自定义名称，支持 § 颜色与格式代码）；还可以把地图导出为 .zip 备份并查看实时进度；搜索支持地图名、文件夹、路径、版本、大小与日期，地图名称中的 §0-§f 颜色及 §k/§l/§m/§n/§o/§r 格式代码会自动渲染，图标取自 level.dat 中的 Icon 数据。"
         Finally
             AniControlEnabled -= 1
         End Try
@@ -94,25 +96,31 @@ Public Class PageInstanceJavaWorld
                 Item.Inlines.Add(TxtRun)
             Next
             Dim Target As ModJavaWorld.JavaWorldInfo = World
-            Dim BtnDel As New MyIconButton With {.Logo = Logo.IconButtonDelete, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "删除地图"}
-            AddHandler BtnDel.Click, Sub() DeleteWorld(Target)
-            Dim BtnOpenFolder As New MyIconButton With {.Logo = Logo.IconButtonOpen, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "打开文件夹"}
-            AddHandler BtnOpenFolder.Click, Sub() OpenWorldFolder(Target)
+            Dim BtnPlay As New MyIconButton With {.Logo = PlayMapLogo, .LogoScale = 1.0, .Height = 24, .Width = 24, .ToolTip = "打开：启动游戏并直接进入此地图"}
+            AddHandler BtnPlay.Click, Sub() PlayWorld(Target)
             Dim BtnExport As New MyIconButton With {.Logo = Logo.IconButtonSave, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "导出地图 zip"}
             AddHandler BtnExport.Click, Sub() ExportWorld(Target)
-            Item.Buttons = {BtnDel, BtnOpenFolder, BtnExport}
+            Dim BtnOpenFolder As New MyIconButton With {.Logo = Logo.IconButtonOpen, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "打开文件夹"}
+            AddHandler BtnOpenFolder.Click, Sub() OpenWorldFolder(Target)
+            Dim BtnDel As New MyIconButton With {.Logo = Logo.IconButtonDelete, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "删除地图"}
+            AddHandler BtnDel.Click, Sub() DeleteWorld(Target)
+            Item.Buttons = {BtnPlay, BtnExport, BtnOpenFolder, BtnDel}
             AddHandler Item.Click, Sub(SenderObj, ClickArgs)
-                                       '点击行右侧图标按钮区域时，不重复弹出地图操作菜单
-                                       If ClickArgs.GetPosition(Item).X >= Item.ActualWidth - 110 Then Return
+                                       '命中行内图标按钮时不重复弹出地图操作菜单
+                                       Dim Hit As System.Windows.DependencyObject = Item.InputHitTest(ClickArgs.GetPosition(Item))
+                                       While Hit IsNot Nothing
+                                           If TypeOf Hit Is MyIconButton Then Return
+                                           Hit = System.Windows.Media.VisualTreeHelper.GetParent(Hit)
+                                       End While
                                        Dim Msg As String = $"地图：{Target.DisplayName}" & vbCrLf &
                                                            $"大小：{FormatSize(Target.Size)}" & If(Target.Modified > New Date(2000, 1, 1),
                                                                                               "，最后游玩：" & Target.Modified.ToString("yyyy-MM-dd HH:mm"), "") & vbCrLf & vbCrLf &
-                                                           "你可以把地图导出为 .zip 备份、打开它所在的文件夹，或者把它从游戏里删除。"
-                                       Select Case MyMsgBox(Msg, "地图操作", "导出 zip", "打开文件夹", "取消")
+                                                           "点击「打开」将启动当前游戏版本并自动进入该地图；也可以导出为 .zip 备份。"
+                                       Select Case MyMsgBox(Msg, "地图操作", "打开", "导出 zip", "取消")
                                            Case 1
-                                               ExportWorld(Target)
+                                               PlayWorld(Target)
                                            Case 2
-                                               OpenWorldFolder(Target)
+                                               ExportWorld(Target)
                                        End Select
                                    End Sub
             PanList.Children.Add(Item)
@@ -156,6 +164,26 @@ Public Class PageInstanceJavaWorld
         FrmMain.BtnExtraDownload.ShowRefresh()
         FrmMain.BtnExtraDownload.Ribble()
         FrmMain.PageChange(FormMain.PageType.TaskManager)
+    End Sub
+
+    ''' <summary>启动当前版本并自动打开指定地图。
+    ''' 23w14a 及以上版本使用官方 --quickPlaySingleplayer 参数直达；
+    ''' 旧版本无法命令行指定存档，先把 level.dat 的 LastPlayed 置为最新，使其排在单人游戏列表第一项，再启动游戏。</summary>
+    Private Sub PlayWorld(World As ModJavaWorld.JavaWorldInfo)
+        If World Is Nothing OrElse Instance Is Nothing Then Return
+        Dim TargetInstance = Instance
+        If TargetInstance.ReleaseTime <= New Date(2023, 4, 4) Then
+            Try
+                ModJavaWorld.JavaWorldTouchLastPlayed(World.Path)
+            Catch ex As Exception
+                Logger.Warn(ex, "置顶地图 LastPlayed 失败：" & World.FolderName)
+            End Try
+        End If
+        Hint($"正在启动 {TargetInstance.Name} 并打开地图「{World.DisplayName}」……", HintType.Blue)
+        McLaunchStart(New McLaunchOptions With {
+            .Instance = TargetInstance,
+            .WorldFolder = World.FolderName
+        })
     End Sub
 
     Private Sub OpenWorldFolder(World As ModJavaWorld.JavaWorldInfo)

@@ -1,0 +1,52 @@
+<local:MyPageRight
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL"
+    x:Class="PageServerList"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel x:Name="PanMain" Margin="25,10,25,10">
+            <local:MyCard Margin="0,15,0,15" x:Name="PanManage">
+                <StackPanel Margin="15,15,15,15">
+                    <Grid Height="35">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Button" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyButton x:Name="BtnAdd" Grid.Column="0" MinWidth="110" Text="添加服务器" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnPlayDefault" Grid.Column="1" MinWidth="150" Text="启动并加入默认" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
+                        <local:MyButton x:Name="BtnCheckAll" Grid.Column="2" MinWidth="110" Text="检测延迟" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
+                        <local:MyButton x:Name="BtnRefresh" Grid.Column="3" MinWidth="90" Text="刷新" Padding="13,0" Margin="0,0,15,0" HorizontalAlignment="Left" />
+                    </Grid>
+                    <Grid Margin="0,12,0,0" Height="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" Text="搜索服务器" Margin="0,0,15,0" />
+                        <local:MyTextBox x:Name="TextSearch" Grid.Column="1" Height="28" VerticalAlignment="Center"
+                                         HintText="搜索服务器名称、地址、版本、备注…" />
+                        <TextBlock x:Name="LabSearchCount" Grid.Column="2" VerticalAlignment="Center" Margin="15,0,0,0" Opacity="0.6" FontSize="12" />
+                    </Grid>
+                </StackPanel>
+            </local:MyCard>
+            <local:MyCard x:Name="PanListBack" VerticalAlignment="Top" Margin="0,0,0,14" Title=" " MinHeight="55">
+                <StackPanel Margin="20,44,18,22" Name="PanList" VerticalAlignment="Top" />
+            </local:MyCard>
+            <local:MyCard x:Name="PanEmpty" Visibility="Collapsed" Margin="0,15,0,15">
+                <StackPanel Margin="20,17">
+                    <TextBlock Margin="0,0,0,9" HorizontalAlignment="Center" Text="尚未添加服务器" FontSize="19" UseLayoutRounding="True" SnapsToDevicePixels="True" Foreground="{DynamicResource ColorBrush3}" x:Name="LabEmptyTitle" />
+                    <Rectangle HorizontalAlignment="Stretch" Height="2" Fill="{DynamicResource ColorBrush3}" />
+                    <TextBlock Margin="10,10,10,0" TextWrapping="Wrap" x:Name="LabEmptyDesc" Text="添加你常玩的 Minecraft 服务器，点「打开」即可启动游戏并自动加入；把某个服务器设为默认后，平时直接点「启动游戏」也会自动连进去。" />
+                    <Grid Margin="15,20,0,5" Height="35" HorizontalAlignment="Center">
+                        <local:MyButton Height="35" HorizontalAlignment="Center" x:Name="BtnHintAdd" MinWidth="130" Text="添加服务器" Padding="13,0" ColorType="Highlight" />
+                    </Grid>
+                </StackPanel>
+            </local:MyCard>
+            <TextBlock x:Name="LabNote" Margin="4,0,20,20" TextWrapping="Wrap" Opacity="0.6" FontSize="12" />
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>

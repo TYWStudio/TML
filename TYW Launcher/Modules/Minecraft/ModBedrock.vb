@@ -153,7 +153,7 @@ Public Module ModBedrock
                         Dim S As String = Meta?.ToString()
                         If S Is Nothing OrElse S = "" Then Continue For
                         If S.StartsWithF("http") Then
-                            UpdateIdOrUrl = S
+                            UpdateIdOrUrl = BedrockFixDownloadUrl(S)
                             Exit For
                         End If
                         If S.Length = 36 AndAlso S.Count(Function(c) c = "-"c) = 4 Then
@@ -199,6 +199,16 @@ Public Module ModBedrock
 #Region "FE3 直链获取"
 
     ''' <summary>
+    ''' 修正微软 CDN 下载域名。
+    ''' mcappx.com 版本库中 GDK（msixvc）直链使用 assets1.xboxlive.cn，该域名目前对未签名请求统一返回 403 Forbidden；
+    ''' 同一路径换用国际域名 assets1.xboxlive.com 可正常下载，因此在这里统一归一化。
+    ''' </summary>
+    Public Function BedrockFixDownloadUrl(Url As String) As String
+        If String.IsNullOrWhiteSpace(Url) Then Return Url
+        Return Text.RegularExpressions.Regex.Replace(Url, "(?i)(https?://assets\d+\.)xboxlive\.cn", "$1xboxlive.com")
+    End Function
+
+    ''' <summary>
     ''' 通过 FE3 GetExtendedUpdateInfo2 将 Update ID 换取下载直链。
     ''' 失败时抛出异常。
     ''' </summary>
@@ -236,7 +246,7 @@ Public Module ModBedrock
             Index = EndPos + 6
         End While
         If Not Urls.Any Then Throw New WebException("该版本的 Update ID 已失效，无法获取下载直链（Update ID：" & UpdateId & "）")
-        Return Urls.OrderByDescending(Function(u) u.Length).First()
+        Return BedrockFixDownloadUrl(Urls.OrderByDescending(Function(u) u.Length).First())
     End Function
 
 #End Region
@@ -262,7 +272,7 @@ Public Module ModBedrock
         Dim UpdateIdOrUrl = Entry.GetUpdateId(Arch)
         If UpdateIdOrUrl Is Nothing Then Throw New Exception($"该版本不提供 {Arch} 架构的安装包")
         Dim IsGdk As Boolean = UpdateIdOrUrl.StartsWithF("http")
-        Dim Url As String = If(IsGdk, UpdateIdOrUrl, BedrockGetDownloadUrl(UpdateIdOrUrl))
+        Dim Url As String = BedrockFixDownloadUrl(If(IsGdk, UpdateIdOrUrl, BedrockGetDownloadUrl(UpdateIdOrUrl)))
         Directory.CreateDirectory(BedrockPackageFolder(Entry))
         Dim FileName As String = $"Minecraft-{Entry.Version}-{Arch}.{If(IsGdk, "msixvc", "appx")}"
         Dim LocalPath As String = BedrockPackageFolder(Entry) & FileName
@@ -360,7 +370,7 @@ Public Module ModBedrock
             Dim UpdateIdOrUrl As String = Entry.GetUpdateId(Arch)
             Dim IsUrl As Boolean = UpdateIdOrUrl.StartsWithF("http")
             Hint($"正在获取基岩版 {Entry.Version} 的下载直链……", HintType.Blue)
-            Dim Url As String = If(IsUrl, UpdateIdOrUrl, BedrockGetDownloadUrl(UpdateIdOrUrl))
+            Dim Url As String = BedrockFixDownloadUrl(If(IsUrl, UpdateIdOrUrl, BedrockGetDownloadUrl(UpdateIdOrUrl)))
             Directory.CreateDirectory(BedrockPackageFolder(Entry))
             Dim LocalPath As String = BedrockPackageFolder(Entry) & $"Minecraft-{Entry.Version}-{Arch}.{If(IsGdk, "msixvc", "appx")}"
             Dim Expected As String = Entry.GetMd5(Arch)

@@ -7,6 +7,18 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 251 '1.1.57 正式版
+                Return ("1.1.57", New String() {
+                    "修复基岩版 GDK 下载因 assets1.xboxlive.cn 返回 403 Forbidden 而失败的问题（自动改用 xboxlive.com 国际 CDN）",
+                    "Java 版地图管理新增「打开」：启动对应游戏版本并自动进入该地图（新版本 quickPlay 直达，旧版本自动置顶存档）",
+                    "联机页新增「服务器列表」：支持添加 / 编辑 / 删除 / 搜索 / 复制地址 / 检测延迟，点击「打开」启动游戏自动加入服务器，并可设为默认"})
+            Case 252 '1.1.57 快照版
+                Return ("1.1.57 快照版", New String() {
+                    "与正式版同步：修复基岩版 403 下载、地图打开即玩与服务器列表"})
+            Case 253 '1.1.57 内测版
+                Return ("1.1.57 内测版", New String() {
+                    "与正式版同源：验证地图直达与服务器列表自动加入",
+                    "内测版不提供自动更新"})
             Case 248 '1.1.56 正式版
                 Return ("1.1.56", New String() {
                     "修复点击 Java 版地图行内删除 / 打开文件夹 / 导出图标时重复弹出「地图操作」菜单的问题",
