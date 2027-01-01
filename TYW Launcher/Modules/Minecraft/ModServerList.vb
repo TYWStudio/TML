@@ -45,8 +45,8 @@ Public Module ModServerList
 
     ''' <summary>由名称与地址生成稳定的条目 ID，用于关联 servers.dat 与扩展元数据。</summary>
     Public Function ServerId(Name As String, Address As String) As String
-        Using Md5 = MD5.Create()
-            Dim Hash = Md5.ComputeHash(Encoding.UTF8.GetBytes(If(Name, "") & ChrW(0) & If(Address, "")))
+        Using Hasher = MD5.Create()
+            Dim Hash = Hasher.ComputeHash(Encoding.UTF8.GetBytes(If(Name, "") & ChrW(0) & If(Address, "")))
             Return BitConverter.ToString(Hash).Replace("-", "").ToLowerInvariant()
         End Using
     End Function
