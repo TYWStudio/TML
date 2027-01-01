@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 248 '1.1.56 正式版
+                Return ("1.1.56", New String() {
+                    "修复点击 Java 版地图行内删除 / 打开文件夹 / 导出图标时重复弹出「地图操作」菜单的问题",
+                    "地图操作菜单调整为导出 zip / 打开文件夹 / 取消三项"})
+            Case 249 '1.1.56 快照版
+                Return ("1.1.56 快照版", New String() {
+                    "与正式版同步：修复地图行内按钮点击误触行菜单"})
+            Case 250 '1.1.56 内测版
+                Return ("1.1.56 内测版", New String() {
+                    "与正式版同源：验证地图行内按钮命中判定",
+                    "内测版不提供自动更新"})
             Case 245 '1.1.55 正式版
                 Return ("1.1.55", New String() {
                     "修复 Java 版地图管理页点击地图行或删除按钮时「地图操作」弹窗参数过多导致的崩溃",

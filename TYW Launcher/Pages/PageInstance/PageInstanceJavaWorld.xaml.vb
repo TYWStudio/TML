@@ -102,12 +102,8 @@ Public Class PageInstanceJavaWorld
             AddHandler BtnExport.Click, Sub() ExportWorld(Target)
             Item.Buttons = {BtnDel, BtnOpenFolder, BtnExport}
             AddHandler Item.Click, Sub(SenderObj, ClickArgs)
-                                       '点击行内图标按钮时，不重复弹出地图操作菜单
-                                       Dim Dep = TryCast(ClickArgs.OriginalSource, DependencyObject)
-                                       While Dep IsNot Nothing AndAlso Not Object.ReferenceEquals(Dep, Item)
-                                           If TypeOf Dep Is MyIconButton Then Return
-                                           Dep = VisualTreeHelper.GetParent(Dep)
-                                       End While
+                                       '点击行右侧图标按钮区域时，不重复弹出地图操作菜单
+                                       If ClickArgs.GetPosition(Item).X >= Item.ActualWidth - 110 Then Return
                                        Dim Msg As String = $"地图：{Target.DisplayName}" & vbCrLf &
                                                            $"大小：{FormatSize(Target.Size)}" & If(Target.Modified > New Date(2000, 1, 1),
                                                                                               "，最后游玩：" & Target.Modified.ToString("yyyy-MM-dd HH:mm"), "") & vbCrLf & vbCrLf &
