@@ -63,13 +63,17 @@
             FrmLaunchLeft.RefreshButtonsUI()
             FrmLaunchLeft.RefreshPage(False, False)
         End If
+        If McInstanceSelected IsNot Nothing AndAlso McInstanceLock.IsLocked(McInstanceSelected) Then
+            Hint($"版本 {McInstanceSelected.Name} 正在被修改，请稍后再启动！", HintType.Red)
+            Return False
+        End If
+        '启动前统一切回主页：从地图管理「打开」、服务器列表「打开」等子页面启动时，也要回到主页显示启动进度与日志
+        If FrmMain.PageCurrent.Page <> FormMain.PageType.Launch Then
+            FrmMain.PageChange(FormMain.PageType.Launch)
+        End If
         '基岩版实例：与 Java 版共用启动按钮，但走基岩版的启动流程
         If McInstanceSelected IsNot Nothing AndAlso McInstanceSelected.IsBedrock Then
             If FrmLaunchLeft IsNot Nothing Then FrmLaunchLeft.BedrockLaunchSelected()
-            Return False
-        End If
-        If McInstanceSelected IsNot Nothing AndAlso McInstanceLock.IsLocked(McInstanceSelected) Then
-            Hint($"版本 {McInstanceSelected.Name} 正在被修改，请稍后再启动！", HintType.Red)
             Return False
         End If
         FrmMain.AprilGiveup()

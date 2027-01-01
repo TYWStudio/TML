@@ -3,6 +3,10 @@ Public Class PageServerList
 
     Private ReadOnly Property SelectedMcInstance As McInstance
         Get
+            '在版本设置中打开服务器列表时，以当前正在设置的版本为准；否则使用主页选中的版本
+            If FrmMain IsNot Nothing AndAlso FrmMain.PageCurrent.Page = FormMain.PageType.InstanceSetup AndAlso PageInstanceLeft.Instance IsNot Nothing Then
+                Return PageInstanceLeft.Instance
+            End If
             If McInstanceSelected IsNot Nothing Then Return McInstanceSelected
             Return PageInstanceLeft.Instance
         End Get
@@ -11,7 +15,7 @@ Public Class PageServerList
     Private Sub PageLoaded() Handles Me.Loaded
         AniControlEnabled += 1
         Try
-            LabNote.Text = "服务器列表保存在启动器数据中，与版本无关。点击「打开」会启动当前选中的 Minecraft 版本并自动加入该服务器；把服务器设为默认后，平时在启动页点「启动游戏」也会自动连入（版本设置里的「自动进入服务器」优先级更高）。"
+            LabNote.Text = "服务器列表保存在启动器数据中，与版本无关。点击「打开」会切回主页、启动当前版本并自动加入该服务器；把服务器设为默认后，平时在启动页点「启动游戏」也会自动连入（版本设置里的「自动进入服务器」优先级更高）。"
         Finally
             AniControlEnabled -= 1
         End Try

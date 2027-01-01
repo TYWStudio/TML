@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 254 '1.1.58 正式版
+                Return ("1.1.58", New String() {
+                    "版本设置新增「服务器列表」子页面，可直接在当前版本的设置中管理服务器并点击打开自动加入",
+                    "从地图「打开」或服务器「打开」启动游戏时，启动器会自动切回主页显示启动进度与日志"})
+            Case 255 '1.1.58 快照版
+                Return ("1.1.58 快照版", New String() {
+                    "与正式版同步：版本设置内服务器列表与启动自动切回主页"})
+            Case 256 '1.1.58 内测版
+                Return ("1.1.58 内测版", New String() {
+                    "与正式版同源：验证版本设置服务器列表与启动切主页",
+                    "内测版不提供自动更新"})
             Case 251 '1.1.57 正式版
                 Return ("1.1.57", New String() {
                     "修复基岩版 GDK 下载因 assets1.xboxlive.cn 返回 403 Forbidden 而失败的问题（自动改用 xboxlive.com 国际 CDN）",
