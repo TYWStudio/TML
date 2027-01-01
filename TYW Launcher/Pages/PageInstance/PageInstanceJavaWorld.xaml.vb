@@ -101,18 +101,22 @@ Public Class PageInstanceJavaWorld
             Dim BtnExport As New MyIconButton With {.Logo = Logo.IconButtonSave, .LogoScale = 1.1, .Height = 24, .Width = 24, .ToolTip = "导出地图 zip"}
             AddHandler BtnExport.Click, Sub() ExportWorld(Target)
             Item.Buttons = {BtnDel, BtnOpenFolder, BtnExport}
-            AddHandler Item.Click, Sub()
+            AddHandler Item.Click, Sub(SenderObj, ClickArgs)
+                                       '点击行内图标按钮时，不重复弹出地图操作菜单
+                                       Dim Dep = TryCast(ClickArgs.OriginalSource, DependencyObject)
+                                       While Dep IsNot Nothing AndAlso Not Object.ReferenceEquals(Dep, Item)
+                                           If TypeOf Dep Is MyIconButton Then Return
+                                           Dep = VisualTreeHelper.GetParent(Dep)
+                                       End While
                                        Dim Msg As String = $"地图：{Target.DisplayName}" & vbCrLf &
                                                            $"大小：{FormatSize(Target.Size)}" & If(Target.Modified > New Date(2000, 1, 1),
                                                                                               "，最后游玩：" & Target.Modified.ToString("yyyy-MM-dd HH:mm"), "") & vbCrLf & vbCrLf &
                                                            "你可以把地图导出为 .zip 备份、打开它所在的文件夹，或者把它从游戏里删除。"
-                                       Select Case MyMsgBox(Msg, "地图操作", "导出 zip", "打开文件夹", "删除", "取消")
+                                       Select Case MyMsgBox(Msg, "地图操作", "导出 zip", "打开文件夹", "取消")
                                            Case 1
                                                ExportWorld(Target)
                                            Case 2
                                                OpenWorldFolder(Target)
-                                           Case 3
-                                               DeleteWorld(Target)
                                        End Select
                                    End Sub
             PanList.Children.Add(Item)
