@@ -333,7 +333,7 @@
       <DependentUpon>PageLoginNideSkin.xaml</DependentUpon>
     </Compile>
     <Compile Include="Modules\Minecraft\ModServerList.vb" />
-    <Compile Include="Modules\ModFrp.vb" />
+    <Compile Include="Modules\Minecraft\ModFrp.vb" />
     <Compile Include="Pages\PageLink\PageLinkLeft.xaml.vb">
       <DependentUpon>PageLinkLeft.xaml</DependentUpon>
     </Compile>
