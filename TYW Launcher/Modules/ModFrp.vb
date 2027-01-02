@@ -185,123 +185,130 @@ Public Module ModFrp
     ''' <summary>拉取当前服务商的隧道列表；自定义模式返回由本地配置构造的一条隧道。</summary>
     Public Function FrpFetchTunnels(Config As FrpSettings) As List(Of FrpTunnelInfo)
         If Config Is Nothing Then Config = New FrpSettings()
-        Dim Result As New List(Of FrpTunnelInfo)()
         Select Case Config.Provider
-            Case FrpProvider.Custom
-                Result.Add(New FrpTunnelInfo With {
-                    .Id = Config.TunnelName,
-                    .Name = Config.TunnelName,
-                    .Node = Config.ServerAddress,
-                    .ProxyType = If(String.IsNullOrWhiteSpace(Config.ProxyType), "tcp", Config.ProxyType.ToLowerInvariant()),
-                    .LocalIp = If(String.IsNullOrWhiteSpace(Config.LocalIp), "127.0.0.1", Config.LocalIp),
-                    .LocalPort = Config.LocalPort,
-                    .RemoteHost = Config.ServerAddress,
-                    .RemotePort = Config.RemotePort,
-                    .Online = True,
-                    .Enabled = True})
-                Return Result
+            Case FrpProvider.ChmlFrp : Return FrpFetchChml(Config)
+            Case FrpProvider.OpenFrp : Return FrpFetchOpen(Config)
+            Case FrpProvider.SakuraFrp : Return FrpFetchSakura(Config)
+            Case Else : Return FrpFetchCustom(Config)
+        End Select
+    End Function
 
-            Case FrpProvider.ChmlFrp
-                'CHMLFrp V2 API：https://cf-v2.uapis.cn/tunnel?token=xxx
-                If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 CHMLFrp 用户令牌（Token）")
-                Dim Url = "https://cf-v2.uapis.cn/tunnel?token=" & Uri.EscapeDataString(Config.Token.Trim())
+    Private Function FrpFetchCustom(Config As FrpSettings) As List(Of FrpTunnelInfo)
+        Return New List(Of FrpTunnelInfo) From {New FrpTunnelInfo With {
+            .Id = Config.TunnelName,
+            .Name = Config.TunnelName,
+            .Node = Config.ServerAddress,
+            .ProxyType = If(String.IsNullOrWhiteSpace(Config.ProxyType), "tcp", Config.ProxyType.ToLowerInvariant()),
+            .LocalIp = If(String.IsNullOrWhiteSpace(Config.LocalIp), "127.0.0.1", Config.LocalIp),
+            .LocalPort = Config.LocalPort,
+            .RemoteHost = Config.ServerAddress,
+            .RemotePort = Config.RemotePort,
+            .Online = True,
+            .Enabled = True}}
+    End Function
+
+    Private Function FrpFetchChml(Config As FrpSettings) As List(Of FrpTunnelInfo)
+        'CHMLFrp V2 API：https://cf-v2.uapis.cn/tunnel?token=xxx
+        If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 CHMLFrp 用户令牌（Token）")
+        Dim Url = "https://cf-v2.uapis.cn/tunnel?token=" & Uri.EscapeDataString(Config.Token.Trim())
+        Dim Req = CType(WebRequest.Create(Url), HttpWebRequest)
+        Req.Method = "GET"
+        Dim Json = JObject.Parse(FrpHttp(Req))
+        If JStr(Json, "state") <> "success" Then Throw New Exception("CHMLFrp 返回错误：" & JStr(Json, "msg", "message"))
+        Dim Result As New List(Of FrpTunnelInfo)()
+        Dim Data = Json("data")
+        If Data IsNot Nothing AndAlso Data.Type = JTokenType.Array Then
+            For Each Item In CType(Data, JArray)
+                Result.Add(New FrpTunnelInfo With {
+                    .Id = JStr(Item, "id", "name"),
+                    .Name = JStr(Item, "name"),
+                    .Node = JStr(Item, "node"),
+                    .ProxyType = JStr(Item, "type"),
+                    .LocalIp = JStr(Item, "localip", "local_ip"),
+                    .LocalPort = JInt(Item, "nport", "local_port"),
+                    .RemoteHost = JStr(Item, "ip"),
+                    .RemotePort = JInt(Item, "dorp", "remote_port"),
+                    .Online = JBool(Item, "state", "online"),
+                    .Enabled = True,
+                    .Raw = Item})
+            Next
+        End If
+        Return Result
+    End Function
+
+    Private Function FrpFetchOpen(Config As FrpSettings) As List(Of FrpTunnelInfo)
+        'OpenFrp OPENAPI：POST https://api.openfrp.net/frp/api/getUserProxies，Authorization 头为用户访问密钥
+        If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 OpenFrp 访问密钥（Token）")
+        Dim Req = CType(WebRequest.Create("https://api.openfrp.net/frp/api/getUserProxies"), HttpWebRequest)
+        Req.Method = "POST"
+        Req.Headers(HttpRequestHeader.Authorization) = Config.Token.Trim()
+        Dim Json = JObject.Parse(FrpHttp(Req, "{}"))
+        If Not JBool(Json, "flag") Then Throw New Exception("OpenFrp 返回错误：" & JStr(Json, "msg", "message"))
+        Dim Result As New List(Of FrpTunnelInfo)()
+        Dim List = If(Json("data") IsNot Nothing, Json("data")("list"), Nothing)
+        If List IsNot Nothing AndAlso List.Type = JTokenType.Array Then
+            For Each Item In CType(List, JArray)
+                Dim Connect = JStr(Item, "connectAddress", "connect_address")
+                Dim RemotePort = JInt(Item, "remotePort", "remote_port")
+                Dim RemoteHost = Connect
+                If RemotePort > 0 AndAlso RemoteHost.Contains(":") Then
+                    RemoteHost = RemoteHost.Substring(0, RemoteHost.LastIndexOf(":"c))
+                End If
+                Result.Add(New FrpTunnelInfo With {
+                    .Id = JStr(Item, "id"),
+                    .Name = JStr(Item, "proxyName", "name"),
+                    .Node = JStr(Item, "friendlyNode", "node"),
+                    .ProxyType = JStr(Item, "proxyType", "type"),
+                    .LocalIp = JStr(Item, "localIp", "local_ip"),
+                    .LocalPort = JInt(Item, "localPort", "local_port"),
+                    .RemoteHost = RemoteHost,
+                    .RemotePort = RemotePort,
+                    .Online = JBool(Item, "online"),
+                    .Enabled = JBool(Item, "status"),
+                    .Raw = Item})
+            Next
+        End If
+        Return Result
+    End Function
+
+    Private Function FrpFetchSakura(Config As FrpSettings) As List(Of FrpTunnelInfo)
+        '樱花 Frp：优先使用 v4 API，失败时回退 v3 接口
+        If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 SakuraFrp 访问密钥（Access Token）")
+        Dim Token = Config.Token.Trim()
+        Dim Json As JObject = Nothing
+        Dim LastErr As Exception = Nothing
+        For Each Url In {"https://api.natfrp.com/v4/tunnels", "https://api.natfrp.com/user/tunnels"}
+            Try
                 Dim Req = CType(WebRequest.Create(Url), HttpWebRequest)
                 Req.Method = "GET"
-                Dim Json = JObject.Parse(FrpHttp(Req))
-                If JStr(Json, "state") <> "success" Then Throw New Exception("CHMLFrp 返回错误：" & JStr(Json, "msg", "message"))
-                Dim Data = Json("data")
-                If Data IsNot Nothing AndAlso Data.Type = JTokenType.Array Then
-                    For Each Item In CType(Data, JArray)
-                        Dim Host = JStr(Item, "ip")
-                        Dim Remote = JStr(Item, "dorp")
-                        Result.Add(New FrpTunnelInfo With {
-                            .Id = JStr(Item, "id", "name"),
-                            .Name = JStr(Item, "name"),
-                            .Node = JStr(Item, "node"),
-                            .ProxyType = JStr(Item, "type"),
-                            .LocalIp = JStr(Item, "localip", "local_ip"),
-                            .LocalPort = JInt(Item, "nport", "local_port"),
-                            .RemoteHost = Host,
-                            .RemotePort = JInt(Item, "dorp", "remote_port"),
-                            .Online = JBool(Item, "state", "online"),
-                            .Enabled = True,
-                            .Raw = Item})
-                    Next
-                End If
-                Return Result
-
-            Case FrpProvider.OpenFrp
-                'OpenFrp OPENAPI：POST https://api.openfrp.net/frp/api/getUserProxies，Authorization 头为用户访问密钥
-                If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 OpenFrp 访问密钥（Token）")
-                Dim Req = CType(WebRequest.Create("https://api.openfrp.net/frp/api/getUserProxies"), HttpWebRequest)
-                Req.Method = "POST"
-                Req.Headers(HttpRequestHeader.Authorization) = Config.Token.Trim()
-                Dim Json = JObject.Parse(FrpHttp(Req, "{}"))
-                If Not JBool(Json, "flag") Then Throw New Exception("OpenFrp 返回错误：" & JStr(Json, "msg", "message"))
-                Dim List = If(Json("data") IsNot Nothing, Json("data")("list"), Nothing)
-                If List IsNot Nothing AndAlso List.Type = JTokenType.Array Then
-                    For Each Item In CType(List, JArray)
-                        Dim Connect = JStr(Item, "connectAddress", "connect_address")
-                        Dim RemotePort = JInt(Item, "remotePort", "remote_port")
-                        Dim RemoteHost = Connect
-                        If RemotePort > 0 AndAlso RemoteHost.Contains(":") Then
-                            RemoteHost = RemoteHost.Substring(0, RemoteHost.LastIndexOf(":"c))
-                        End If
-                        Result.Add(New FrpTunnelInfo With {
-                            .Id = JStr(Item, "id"),
-                            .Name = JStr(Item, "proxyName", "name"),
-                            .Node = JStr(Item, "friendlyNode", "node"),
-                            .ProxyType = JStr(Item, "proxyType", "type"),
-                            .LocalIp = JStr(Item, "localIp", "local_ip"),
-                            .LocalPort = JInt(Item, "localPort", "local_port"),
-                            .RemoteHost = RemoteHost,
-                            .RemotePort = RemotePort,
-                            .Online = JBool(Item, "online"),
-                            .Enabled = JBool(Item, "status"),
-                            .Raw = Item})
-                    Next
-                End If
-                Return Result
-
-            Case FrpProvider.SakuraFrp
-                '樱花 Frp：优先使用 v4 API，失败时回退 v3 接口
-                If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 SakuraFrp 访问密钥（Access Token）")
-                Dim Token = Config.Token.Trim()
-                Dim Json As JObject = Nothing
-                Dim LastErr As Exception = Nothing
-                For Each Url In {"https://api.natfrp.com/v4/tunnels", "https://api.natfrp.com/user/tunnels"}
-                    Try
-                        Dim Req = CType(WebRequest.Create(Url), HttpWebRequest)
-                        Req.Method = "GET"
-                        Req.Headers(HttpRequestHeader.Authorization) = Token
-                        Json = JObject.Parse(FrpHttp(Req))
-                        If Json IsNot Nothing Then Exit For
-                    Catch ex As Exception
-                        LastErr = ex
-                    End Try
-                Next
-                If Json Is Nothing Then Throw New Exception("连接 SakuraFrp API 失败：" & If(LastErr IsNot Nothing, LastErr.Message, "未知错误"))
-                If JStr(Json, "error") <> "" Then Throw New Exception("SakuraFrp 返回错误：" & JStr(Json, "error", "msg", "message"))
-                Dim Data = Json("data")
-                If Data IsNot Nothing AndAlso Data.Type = JTokenType.Object AndAlso Data("list") IsNot Nothing Then Data = Data("list")
-                If Data IsNot Nothing AndAlso Data.Type = JTokenType.Array Then
-                    For Each Item In CType(Data, JArray)
-                        Result.Add(New FrpTunnelInfo With {
-                            .Id = JStr(Item, "id"),
-                            .Name = JStr(Item, "name"),
-                            .Node = JStr(Item, "node", "node_name"),
-                            .ProxyType = JStr(Item, "type"),
-                            .LocalIp = JStr(Item, "local_ip", "localIp"),
-                            .LocalPort = JInt(Item, "local_port", "localPort"),
-                            .RemoteHost = JStr(Item, "remote_ip", "remoteIp", "remote_host"),
-                            .RemotePort = JInt(Item, "remote_port", "remotePort"),
-                            .Online = JBool(Item, "online", "status"),
-                            .Enabled = True,
-                            .Raw = Item})
-                    Next
-                End If
-                Return Result
-        End Select
+                Req.Headers(HttpRequestHeader.Authorization) = Token
+                Json = JObject.Parse(FrpHttp(Req))
+                If Json IsNot Nothing Then Exit For
+            Catch ex As Exception
+                LastErr = ex
+            End Try
+        Next
+        If Json Is Nothing Then Throw New Exception("连接 SakuraFrp API 失败：" & If(LastErr IsNot Nothing, LastErr.Message, "未知错误"))
+        If JStr(Json, "error") <> "" Then Throw New Exception("SakuraFrp 返回错误：" & JStr(Json, "error", "msg", "message"))
+        Dim Result As New List(Of FrpTunnelInfo)()
+        Dim Data = Json("data")
+        If Data IsNot Nothing AndAlso Data.Type = JTokenType.Object AndAlso Data("list") IsNot Nothing Then Data = Data("list")
+        If Data IsNot Nothing AndAlso Data.Type = JTokenType.Array Then
+            For Each Item In CType(Data, JArray)
+                Result.Add(New FrpTunnelInfo With {
+                    .Id = JStr(Item, "id"),
+                    .Name = JStr(Item, "name"),
+                    .Node = JStr(Item, "node", "node_name"),
+                    .ProxyType = JStr(Item, "type"),
+                    .LocalIp = JStr(Item, "local_ip", "localIp"),
+                    .LocalPort = JInt(Item, "local_port", "localPort"),
+                    .RemoteHost = JStr(Item, "remote_ip", "remoteIp", "remote_host"),
+                    .RemotePort = JInt(Item, "remote_port", "remotePort"),
+                    .Online = JBool(Item, "online", "status"),
+                    .Enabled = True,
+                    .Raw = Item})
+            Next
+        End If
         Return Result
     End Function
 
