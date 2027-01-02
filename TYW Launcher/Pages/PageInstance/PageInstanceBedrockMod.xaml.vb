@@ -27,7 +27,7 @@ Public Class PageInstanceBedrockMod
             End Sub, "Bedrock Mod List")
     End Sub
 
-    Private Sub RenderList(Items As List(Of ModBedrockMod.BedrockModInfo), LoaderVer As String)
+    Private Sub RenderList(Items As List(Of BedrockModInfo), LoaderVer As String)
         If LabLoaderStatus IsNot Nothing Then
             LabLoaderStatus.Text = If(LoaderVer = "", "LeviLamina：未安装（点击上方「安装 LeviLamina」或从官方下载 zip/dll 后点「导入模组」）",
                                       "LeviLamina：已安装 " & LoaderVer)
@@ -45,7 +45,7 @@ Public Class PageInstanceBedrockMod
         PanEmpty.Visibility = Visibility.Collapsed
         PanListBack.Visibility = Visibility.Visible
         For Each Info In Items
-            Dim Target As ModBedrockMod.BedrockModInfo = Info
+            Dim Target As BedrockModInfo = Info
             Dim InfoParts As New List(Of String)
             If Target.Version <> "" Then InfoParts.Add(Target.Version)
             If Target.Type <> "" Then InfoParts.Add(Target.Type)
@@ -80,7 +80,7 @@ Public Class PageInstanceBedrockMod
         Next
     End Sub
 
-    Private Sub ToggleMod(Info As ModBedrockMod.BedrockModInfo)
+    Private Sub ToggleMod(Info As BedrockModInfo)
         Try
             ModBedrockMod.BedrockModToggle(Instance, Info)
             Hint($"已{If(Info.Enabled, "禁用", "启用")}模组「{Info.Name}」", HintType.Green)
@@ -91,7 +91,7 @@ Public Class PageInstanceBedrockMod
         ReloadList()
     End Sub
 
-    Private Sub DeleteMod(Info As ModBedrockMod.BedrockModInfo)
+    Private Sub DeleteMod(Info As BedrockModInfo)
         If MyMsgBox($"确定要删除模组「{Info.Name}」吗？" & vbCrLf & vbCrLf & "对应的模组文件夹会被移除，不可撤销。",
                     "删除模组", "删除", "取消", IsWarn:=True) <> 1 Then Return
         Try
