@@ -34,7 +34,9 @@ body:
       label: 操作系统/Operating system 
       options:
         - Windows
+        - Macos
         - Linux
+        - Android
         - 其他/Other
     validations:
       required: true
@@ -42,7 +44,7 @@ body:
   - type: textarea
     id: steps
     attributes:
-      label: 问题是如何出现的/How did the problem come up? 
+      label: 问题是如何出现的,如果实在不知道可填不知道/How did the problem come up?If you really don't know, you can just put 'Don't know'. 
       placeholder: |
         1. 打开 xxx / Open xxx
         2. 点击 xxx / Click xxx
@@ -69,7 +71,14 @@ body:
     attributes:
       label: 截图/录屏|Screenshot/Screen Recording
       description: 拖进来就行/Just drag it in
-      
+  - type: input
+    id: BugCode
+    attributes:
+      label: 错误编号/Bug Code 
+      description: 提交错误编号可便于我们查询修复错误(可在更多-错误日志 查看)/Submitting the error number makes it easier for us to look up the error. You can check it in More - Error Logs.
+      placeholder: xxxx-xxxx-xxxx-xxxx  
+    validations:
+      required: true
   - type: input
     id: DeviceCode
     attributes:
