@@ -358,19 +358,19 @@ Public Module ModFrp
             Dim Resp = TryCast(ex.Response, HttpWebResponse)
             If Resp IsNot Nothing Then
                 Dim Status = CInt(Resp.StatusCode)
-                Dim Body As String = ""
+                Dim ErrBody As String = ""
                 Try
                     Using Reader As New StreamReader(Resp.GetResponseStream(), Encoding.UTF8)
-                        Body = Reader.ReadToEnd()
+                        ErrBody = Reader.ReadToEnd()
                     End Using
                 Catch
                 End Try
                 Dim Msg As String = ""
                 Try
-                    Dim ErrJson = JObject.Parse(Body)
+                    Dim ErrJson = JObject.Parse(ErrBody)
                     Msg = JStr(ErrJson, "msg", "message", "error", "detail")
                 Catch
-                    Msg = Body.Trim()
+                    Msg = ErrBody.Trim()
                 End Try
                 If Msg.Length > 300 Then Msg = Msg.Substring(0, 300)
                 Dim Prefix = "HTTP " & Status
