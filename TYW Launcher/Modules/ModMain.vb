@@ -392,11 +392,13 @@ EndHint:
     '联机页面声明
     Public FrmLinkLeft As PageLinkLeft
     Public FrmLinkMain As PageLinkMain
+    Public FrmLinkFrp As PageLinkFrp
     Public FrmServerList As PageServerList
 
     '下载页面声明
     Public FrmDownloadLeft As PageDownloadLeft
     Public FrmDownloadInstall As PageDownloadInstall
+    Public FrmDownloadBedrock As PageDownloadBedrock
     Public FrmDownloadMod As PageDownloadMod
     Public FrmDownloadPack As PageDownloadPack
     Public FrmDownloadDataPack As PageDownloadDataPack

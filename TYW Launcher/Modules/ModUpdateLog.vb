@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 269 '1.1.63 正式版
+                Return ("1.1.63", New String() {
+                    "基岩版下载拆分为独立页面：在「下载 - 基岩版下载」中统一管理正式版与预览版，不再与原版游戏列表混排",
+                    "联机侧栏新增「FRP 隧道」页面：支持自定义 FRP、CHMLFrp、OpenFrp、樱花 Frp，可拉取隧道列表、一键启动/停止并复制公网地址"})
+            Case 270 '1.1.63 快照版
+                Return ("1.1.63 快照版", New String() {
+                    "与正式版同步：基岩版下载独立页与联机 FRP 隧道管理"})
+            Case 271 '1.1.63 内测版
+                Return ("1.1.63 内测版", New String() {
+                    "与正式版同源：验证基岩版独立页与 FRP 隧道功能",
+                    "内测版不提供自动更新"})
             Case 266 '1.1.62 正式版
                 Return ("1.1.62", New String() {
                     "服务器列表严格按当前 Minecraft 版本与版本隔离状态读取对应 servers.dat：未开启隔离读 .minecraft 根目录，开启隔离读该版本目录",

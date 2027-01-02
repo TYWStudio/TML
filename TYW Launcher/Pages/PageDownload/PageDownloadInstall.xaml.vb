@@ -39,121 +39,7 @@ Public Class PageDownloadInstall
         TextSelectName.ValidateRules = New ObjectModel.Collection(Of Validate) From {New ValidateFolderName(McFolderSelected & "versions")}
         TextSelectName.Validate()
         ReloadSelected()
-        '基岩版栏目（仅原版安装页本体；子类页面不显示）
-        If TypeOf Me Is PageDownloadInstall AndAlso Not BedrockCardLoaded AndAlso Not RestrictMcDownload Then BedrockCardLoad()
     End Sub
-
-#Region "基岩版栏目"
-
-    ''' <summary>是否已启动基岩版栏目加载。</summary>
-    Private BedrockCardLoaded As Boolean = False
-
-    ''' <summary>
-    ''' 在后台加载基岩版版本列表，完成后往 PanBedrock 追加「基岩版 正式版」「基岩版 预览版」两张栏目卡片。
-    ''' </summary>
-    Private Sub BedrockCardLoad()
-        BedrockCardLoaded = True
-        RunInNewThread(Sub()
-                        Try
-                            ModBedrock.BedrockVersionListLoad(False)
-                            RunInUi(AddressOf BedrockCardBuild)
-                        Catch ex As Exception
-                            Logger.Warn(ex, "加载基岩版列表失败，原版下载页基岩版栏目不显示")
-                        End Try
-                    End Sub, "Bedrock Install Card")
-    End Sub
-
-    ''' <summary>构建基岩版栏目卡片（UI 线程）。</summary>
-    Private Sub BedrockCardBuild()
-        Try
-            PanBedrock.Children.Clear()
-            If ModBedrock.VersionList Is Nothing OrElse Not ModBedrock.VersionList.Any Then Return
-            Dim BestArch As String = ModBedrock.BedrockBestArch()
-            Dim Channels = {New KeyValuePair(Of String, Boolean)("基岩版 正式版", False),
-                            New KeyValuePair(Of String, Boolean)("基岩版 预览版", True)}
-            For Each Channel In Channels
-                Dim List As List(Of BedrockVersionEntry) = ModBedrock.BedrockVersionFilter(Channel.Value)
-                If Not List.Any Then Continue For
-                '正式版用基岩方块图标，预览版用草径方块图标
-                Dim IconFile As String = If(Channel.Value, "GrassPath.png", "Bedrock.png")
-                Dim IconPath As String = PathImage & "Blocks/" & IconFile
-                Dim Card As New MyCard With {.Title = Channel.Key, .Margin = New Thickness(0, 0, 0, 15)}
-                Dim CardTitle As String = Channel.Key
-                Dim CardCount As Integer = List.Count
-                AddHandler Card.Loaded, Sub()
-                                            Try
-                                                CardTitleAddIcon(Card, CardTitle, IconPath, CardCount)
-                                            Catch ex As Exception
-                                                Logger.Warn(ex, "基岩版栏目图标加载失败")
-                                            End Try
-                                        End Sub
-                Dim Stack As New StackPanel With {.Margin = New Thickness(20, MyCard.SwapedHeight, 18, 0), .VerticalAlignment = VerticalAlignment.Top, .RenderTransform = New TranslateTransform(0, 0)}
-                Card.Children.Add(Stack)
-                Card.SwapControl = Stack
-                For Each Entry In List 'mcappx 上的全部版本都列出，不再截断
-                    Dim Item As New MyListItem With {
-                        .Title = Entry.Version,
-                        .Logo = IconPath,
-                        .Type = MyListItem.CheckType.Clickable,
-                        .Tag = Entry,
-                        .MinPaddingRight = 50,
-                        .Height = 38,
-                        .IsScaleAnimationEnabled = False
-                    }
-                    Dim InfoParts As New List(Of String)
-                    If Entry.ReleaseDate <> "" Then InfoParts.Add(Entry.ReleaseDate)
-                    If Entry.BuildType = "GDK" Then InfoParts.Add(ModLang.T("GDK · 需正版"))
-                    If Entry.Variations.ContainsKey(BestArch) Then InfoParts.Add(BestArch) Else InfoParts.Add(Entry.Variations.Keys.First())
-                    Item.Info = String.Join("　", InfoParts)
-                    AddHandler Item.Click, Sub(sender As Object, e As MouseEventArgs)
-                                               Dim Clicked As BedrockVersionEntry = CType(CType(sender, MyListItem).Tag, BedrockVersionEntry)
-                                               'GDK 版需要正版授权（Game Pass 或买断），没有正版装不上也玩不了，先提醒
-                                               If Clicked.BuildType = "GDK" Then
-                                                   If MyMsgBox(ModLang.T("GDK 版供 Xbox Game Pass 订阅用户或已购正版的用户使用：安装与启动都会校验微软许可证，没有正版授权将无法安装或进入游戏。") & vbCrLf & vbCrLf &
-                                                               ModLang.T("没有正版的话，请选择同版本号的 UWP 正式版（不带 GDK 标记）。") & vbCrLf & vbCrLf &
-                                                               ModLang.T("确定要下载 GDK 版吗？"),
-                                                               ModLang.T("下载 GDK 版"), ModLang.T("继续下载"), ModLang.T("取消"), IsWarn:=True) <> 1 Then Return
-                                               End If
-                                               RunInNewThread(Sub()
-                                                                  If ModBedrock.BedrockDownloadAndInstall(Clicked) Then
-                                                                      '安装成功后刷新版本列表，新版本会像 Java 版一样出现在启动页
-                                                                      McInstanceListForceRefresh = True
-                                                                      LoaderFolderRun(McInstanceListLoader, McFolderSelected, LoaderFolderRunType.ForceRun, MaxDepth:=1, ExtraPath:="versions\", WaitForExit:=True)
-                                                                      RunInUi(Sub() FrmLaunchLeft?.RefreshButtonsUI())
-                                                                  End If
-                                                              End Sub, "Bedrock Download")
-                                           End Sub
-                    Stack.Children.Add(Item)
-                Next
-                Card.IsSwapped = True
-                PanBedrock.Children.Add(Card)
-            Next
-        Catch ex As Exception
-            Logger.Error(ex, "构建基岩版栏目失败")
-        End Try
-    End Sub
-
-    ''' <summary>
-    ''' 在卡片标题左侧加上方块图标（正式版为基岩、预览版为草径），并在标题后追加版本总数。
-    ''' 必须在卡片 Loaded 之后调用，此时 MyCard 已创建好标题 TextBlock。
-    ''' </summary>
-    Private Sub CardTitleAddIcon(Card As MyCard, Title As String, IconPath As String, Count As Integer)
-        Dim TitleBlock As TextBlock = Card.MainTextBlock
-        If TitleBlock Is Nothing Then Return
-        Dim Icon As New MyImage With {
-            .Source = IconPath,
-            .Height = 17,
-            .Margin = New Thickness(0, 0, 6, 0),
-            .SnapsToDevicePixels = True}
-        RenderOptions.SetBitmapScalingMode(Icon, BitmapScalingMode.Linear)
-        '标题本身由 Text 绑定，改用 Inlines 重排（清空会解除原绑定）
-        TitleBlock.Inlines.Clear()
-        TitleBlock.Inlines.Add(New InlineUIContainer(Icon) With {.BaselineAlignment = BaselineAlignment.Center})
-        TitleBlock.Inlines.Add(New Run(Title))
-        TitleBlock.Inlines.Add(New Run($"（{Count} 个版本）") With {.Foreground = ColorGray4, .FontSize = 12, .FontWeight = FontWeights.Normal})
-    End Sub
-
-#End Region
 
 #Region "页面切换"
 
@@ -168,7 +54,7 @@ Public Class PageDownloadInstall
         PanInner.Margin = New Thickness(25, 10, 25, 40)
         PanSelect.Visibility = Visibility.Visible
         PanSelect.IsHitTestVisible = True
-        PanMinecraftAll.IsHitTestVisible = False
+        PanMinecraft.IsHitTestVisible = False
         PanBack.IsHitTestVisible = False
         PanBack.ScrollToHome()
 
@@ -205,13 +91,13 @@ Public Class PageDownloadInstall
         DlOptiFabricLoader.Start()
 
         AniStart({
-            AaOpacity(PanMinecraftAll, -PanMinecraftAll.Opacity, 70, 10),
-            AaTranslateX(PanMinecraftAll, -50 - CType(PanMinecraftAll.RenderTransform, TranslateTransform).X, 90, 10),
+            AaOpacity(PanMinecraft, -PanMinecraft.Opacity, 70, 10),
+            AaTranslateX(PanMinecraft, -50 - CType(PanMinecraft.RenderTransform, TranslateTransform).X, 90, 10),
             AaCode(
             Sub()
                 PanBack.ScrollToHome()
                 ReloadComponentLists()
-                PanMinecraftAll.Visibility = Visibility.Collapsed
+                PanMinecraft.Visibility = Visibility.Collapsed
             End Sub, After:=True),
             AaOpacity(PanSelect, 1 - PanSelect.Opacity, 70, 100),
             AaTranslateX(PanSelect, -CType(PanSelect.RenderTransform, TranslateTransform).X, 160, 100, Ease:=New AniEaseOutFluent(AniEasePower.ExtraStrong)),
@@ -240,9 +126,9 @@ Public Class PageDownloadInstall
         DisabledPageAnimControls.Add(BtnStart)
         BtnStart.Show = False
         ClearSelected() '清除已选择项
-        PanMinecraftAll.Visibility = Visibility.Visible
+        PanMinecraft.Visibility = Visibility.Visible
         PanSelect.IsHitTestVisible = False
-        PanMinecraftAll.IsHitTestVisible = True
+        PanMinecraft.IsHitTestVisible = True
         PanBack.IsHitTestVisible = False
         PanBack.ScrollToHome()
 
@@ -250,8 +136,8 @@ Public Class PageDownloadInstall
             AaOpacity(PanSelect, -PanSelect.Opacity, 70, 10),
             AaTranslateX(PanSelect, 50 - CType(PanSelect.RenderTransform, TranslateTransform).X, 90, 10),
             AaCode(Sub() PanBack.ScrollToHome(), After:=True),
-            AaOpacity(PanMinecraftAll, 1 - PanMinecraftAll.Opacity, 70, 100),
-            AaTranslateX(PanMinecraftAll, -CType(PanMinecraftAll.RenderTransform, TranslateTransform).X, 160, 100, Ease:=New AniEaseOutFluent(AniEasePower.ExtraStrong)),
+            AaOpacity(PanMinecraft, 1 - PanMinecraft.Opacity, 70, 100),
+            AaTranslateX(PanMinecraft, -CType(PanMinecraft.RenderTransform, TranslateTransform).X, 160, 100, Ease:=New AniEaseOutFluent(AniEasePower.ExtraStrong)),
             AaCode(
             Sub()
                 PanSelect.Visibility = Visibility.Collapsed

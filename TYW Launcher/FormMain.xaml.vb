@@ -1185,6 +1185,7 @@ Public Class FormMain
         DownloadResourcePack = 5
         DownloadShader = 6
         DownloadMap = 7
+        DownloadBedrock = 8
         SetupLaunch = 0
         SetupLink = 1
         SetupUI = 2
@@ -1192,6 +1193,7 @@ Public Class FormMain
         SetupExt = 4
         SetupStore = 5
         LinkMain = 0
+        LinkFrp = 1
         OtherHelp = 0
         OtherAbout = 1
         OtherTest = 2
