@@ -7,6 +7,18 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 278 '1.1.66 正式版
+                Return ("1.1.66", New String() {
+                    "联机新增 VoxLink 联机：免模组、免端口映射 P2P 房间，支持创建房间、输入房间码加入、公开大厅、ModSync 模式与官方图形界面",
+                    "VoxLink 与陶瓦联机一样采用「首次使用自动下载」：打开页面不下载，首次点击启动时自动从 TYW 服务端下载官方 CLI 并校验 SHA-256，失败时回退官方源",
+                    "FRP 全部集合到联机 → FRP 集合页内：自定义 FRP、CHMLFrp、OpenFrp、樱花 Frp 与 NatApp（拓展加载后显示）作为二级分类切换"})
+            Case 279 '1.1.66 快照版
+                Return ("1.1.66 快照版", New String() {
+                    "与正式版同步：新增 VoxLink 自动下载联机、FRP 集合页二级分类"})
+            Case 280 '1.1.66 内测版
+                Return ("1.1.66 内测版", New String() {
+                    "与正式版同源：验证 VoxLink CLI 事件流与 FRP 集合页",
+                    "内测版不提供自动更新"})
             Case 275 '1.1.65 正式版
                 Return ("1.1.65", New String() {
                     "联机 FRP 拆分为各服务商独立子页：自定义 FRP、CHMLFrp、OpenFrp、樱花 Frp 均拥有独立界面与差异化配置",

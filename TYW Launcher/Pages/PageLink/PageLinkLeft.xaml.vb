@@ -4,7 +4,7 @@ Public Class PageLinkLeft
     Public PageID As FormMain.PageSubType = FormMain.PageSubType.LinkMain
 
     Private Sub PageCheck(sender As FrameworkElement, e As RouteEventArgs) Handles ItemLinkRoom.Check,
-        ItemFrpCustom.Check, ItemFrpChml.Check, ItemFrpOpen.Check, ItemFrpSakura.Check, ItemFrpNatApp.Check
+        ItemFrp.Check, ItemVoxLink.Check
         If sender.Tag IsNot Nothing Then PageChange(Val(sender.Tag))
     End Sub
 
@@ -14,6 +14,12 @@ Public Class PageLinkLeft
             Case FormMain.PageSubType.LinkMain
                 If FrmLinkMain Is Nothing Then FrmLinkMain = New PageLinkMain
                 Return FrmLinkMain
+            Case FormMain.PageSubType.LinkFrpHub
+                If FrmFrpHub Is Nothing Then FrmFrpHub = New PageFrpHub
+                Return FrmFrpHub
+            Case FormMain.PageSubType.LinkVoxLink
+                If FrmLinkVoxLink Is Nothing Then FrmLinkVoxLink = New PageLinkVoxLink
+                Return FrmLinkVoxLink
             Case FormMain.PageSubType.LinkFrpCustom
                 If FrmFrpCustom Is Nothing Then FrmFrpCustom = New PageFrpCustom
                 Return FrmFrpCustom
@@ -27,8 +33,9 @@ Public Class PageLinkLeft
                 If FrmFrpSakura Is Nothing Then FrmFrpSakura = New PageFrpSakura
                 Return FrmFrpSakura
             Case FormMain.PageSubType.LinkFrpNatApp
-                If FrmFrpNatApp Is Nothing Then FrmFrpNatApp = New PageFrpNatApp
-                Return FrmFrpNatApp
+                If FrmFrpHub Is Nothing Then FrmFrpHub = New PageFrpHub
+                FrmFrpHub.ShowSub(4)
+                Return FrmFrpHub
             Case Else
                 Throw New Exception("未知的联机子页面种类：" & ID)
         End Select
@@ -65,36 +72,30 @@ Public Class PageLinkLeft
         }, "PageLeft PageChange")
     End Sub
 
-    ''' <summary>NatApp 只在闭源拓展加载后出现。</summary>
+    ''' <summary>NatApp 拓展只在 FRP 集合页内显示。</summary>
     Public Sub UpdateLinkExtensions()
-        If ItemFrpNatApp Is Nothing Then Return
-        Dim Loaded = ModExt.IsLinkExtensionLoaded("com.tyw.frp.natapp")
-        If Loaded Then
-            ItemFrpNatApp.Visibility = Visibility.Visible
-        Else
-            If PageID = FormMain.PageSubType.LinkFrpNatApp Then PageChange(FormMain.PageSubType.LinkMain)
-            ItemFrpNatApp.Visibility = Visibility.Collapsed
-        End If
+        FrmFrpHub?.UpdateExtensions()
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh
         UpdateLinkExtensions()
         Select Case PageID
-            Case FormMain.PageSubType.LinkFrpCustom
-                FrmFrpCustom?.Refresh()
-                ItemFrpCustom.Checked = True
-            Case FormMain.PageSubType.LinkFrpChml
-                FrmFrpChml?.Refresh()
-                ItemFrpChml.Checked = True
-            Case FormMain.PageSubType.LinkFrpOpen
-                FrmFrpOpen?.Refresh()
-                ItemFrpOpen.Checked = True
-            Case FormMain.PageSubType.LinkFrpSakura
-                FrmFrpSakura?.Refresh()
-                ItemFrpSakura.Checked = True
-            Case FormMain.PageSubType.LinkFrpNatApp
-                FrmFrpNatApp?.Refresh()
-                ItemFrpNatApp.Checked = True
+            Case FormMain.PageSubType.LinkFrpHub
+                FrmFrpHub?.Refresh()
+                ItemFrp.Checked = True
+            Case FormMain.PageSubType.LinkVoxLink
+                FrmLinkVoxLink?.Refresh()
+                ItemVoxLink.Checked = True
+            Case FormMain.PageSubType.LinkFrpCustom, FormMain.PageSubType.LinkFrpChml,
+                 FormMain.PageSubType.LinkFrpOpen, FormMain.PageSubType.LinkFrpSakura,
+                 FormMain.PageSubType.LinkFrpNatApp
+                Dim SubId = CInt(PageID) - CInt(FormMain.PageSubType.LinkFrpCustom)
+                If FrmFrpHub Is Nothing Then FrmFrpHub = New PageFrpHub
+                If PageID = FormMain.PageSubType.LinkFrpNatApp AndAlso Not ModFrp.FrpNatAppExtensionLoaded() Then SubId = 0
+                FrmFrpHub.ShowSub(SubId)
+                If PageID <> FormMain.PageSubType.LinkFrpHub Then PageChange(FormMain.PageSubType.LinkFrpHub)
+                FrmFrpHub.Refresh()
+                ItemFrp.Checked = True
             Case Else
                 ItemLinkRoom.Checked = True
         End Select

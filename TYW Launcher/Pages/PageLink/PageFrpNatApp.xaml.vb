@@ -59,7 +59,7 @@ Public Class PageFrpNatApp
                                         UpdateExtStatus()
                                         Hint("NatApp 拓展已加载：" & Label, Log:=False)
                                         FetchTunnels(True, True)
-                                        FrmLinkLeft?.Refresh()
+                                        FrmFrpHub?.UpdateExtensions()
                                     End Sub)
                         Catch ex As Exception
                             Logger.Warn(ex, "加载 NatApp 拓展失败")

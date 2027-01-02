@@ -392,6 +392,8 @@ EndHint:
     '联机页面声明
     Public FrmLinkLeft As PageLinkLeft
     Public FrmLinkMain As PageLinkMain
+    Public FrmFrpHub As PageFrpHub
+    Public FrmLinkVoxLink As PageLinkVoxLink
     Public FrmFrpCustom As PageFrpCustom
     Public FrmFrpChml As PageFrpChml
     Public FrmFrpOpen As PageFrpOpen
