@@ -1197,7 +1197,11 @@ Public Class FormMain
         SetupExt = 4
         SetupStore = 5
         LinkMain = 0
-        LinkFrp = 1
+        LinkFrpCustom = 1
+        LinkFrpChml = 2
+        LinkFrpOpen = 3
+        LinkFrpSakura = 4
+        LinkFrpNatApp = 5
         OtherHelp = 0
         OtherAbout = 1
         OtherTest = 2
@@ -1444,6 +1448,7 @@ Public Class FormMain
                     PageChangeAnim(FrmDownloadLeft, FrmDownloadLeft.PageGet(SubType))
                 Case PageType.Link '联机
                     If FrmLinkLeft Is Nothing Then FrmLinkLeft = New PageLinkLeft
+                    FrmLinkLeft.UpdateLinkExtensions()
                     PageChangeAnim(FrmLinkLeft, FrmLinkLeft.PageGet(SubType))
                 Case PageType.Setup '设置
                     If FrmSetupLeft Is Nothing Then FrmSetupLeft = New PageSetupLeft

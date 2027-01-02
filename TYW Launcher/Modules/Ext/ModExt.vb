@@ -1,4 +1,5 @@
 Imports System.IO.Compression
+Imports System.Net
 Imports System.Security.Cryptography
 Imports System.Text
 Imports System.Text.RegularExpressions
@@ -32,7 +33,10 @@ Public Module ModExt
 
     ''' <summary>唯一允许出现在 manifest.permissions 里的能力。</summary>
     Friend ReadOnly AllowedPermissions As New HashSet(Of String) From {
-        "log", "toast", "host.info", "instances.list", "events", "storage", "settings"}
+        "log", "toast", "host.info", "instances.list", "events", "storage", "settings", "link.network"}
+
+    ''' <summary>允许联机拓展使用的网络域名数量上限。</summary>
+    Friend Const MaxLinkDomains As Integer = 8
 
     ''' <summary>唯一允许出现的事件。</summary>
     Friend ReadOnly AllowedEvents As New HashSet(Of String) From {
@@ -81,7 +85,8 @@ Public Module ModExt
         {"storage.get", "storage"},
         {"storage.set", "storage"},
         {"settings.get", "settings"},
-        {"settings.set", "settings"}}
+        {"settings.set", "settings"},
+        {"link.http", "link.network"}}
 
     Private ReadOnly IdRegex As New Regex("^[a-z0-9][a-z0-9._-]{1,62}[a-z0-9]$", RegexOptions.Compiled)
     Private ReadOnly KeyRegex As New Regex("^[A-Za-z0-9._-]{1,128}$", RegexOptions.Compiled)
@@ -113,6 +118,10 @@ Public Module ModExt
         Public Property Platforms As New List(Of String)
         Public Property Permissions As New List(Of String)
         Public Property Subscribe As New List(Of String)
+        ''' <summary>拓展分类：link 表示联机/隧道拓展，可申请 link.network 能力。</summary>
+        Public Property Category As String = ""
+        ''' <summary>link.network 允许的 HTTPS 目标域名白名单。</summary>
+        Public Property Domains As New List(Of String)
         Public Property State As ExtState = ExtState.Disabled
         ''' <summary>用户上次关掉启动器时它是启用状态（下次启动自动拉起）。</summary>
         Public Property AutoStart As Boolean = False
@@ -506,6 +515,8 @@ Public Module ModExt
         info.Platforms = ReadStringArray(m, "platforms")
         info.Permissions = ReadStringArray(m, "permissions")
         info.Subscribe = ReadStringArray(m, "subscribe")
+        info.Category = If(m.Value(Of String)("category"), "").Trim().ToLowerInvariant()
+        info.Domains = ReadStringArray(m, "domains").Select(Function(d) d.Trim().ToLowerInvariant()).Where(Function(d) d <> "").ToList()
         If info.Platforms.Count = 0 OrElse Not info.Platforms.Contains(PlatformName) Then Throw New ExtApiException(-32600, "扩展不支持当前平台")
         For Each p As String In info.Platforms
             If Not {"windows", "linux", "macos", "android"}.Contains(p) Then Throw New ExtApiException(-32600, "平台不合法：" & p)
@@ -519,6 +530,18 @@ Public Module ModExt
         ' 申请了 events 权限才允许订阅；没申请就不允许带 subscribe
         If info.Subscribe.Count > 0 AndAlso Not info.Permissions.Contains("events") Then
             Throw New ExtApiException(-32001, "订阅事件需要 events 权限")
+        End If
+        ' 联网能力只开放给 category=link 的联机拓展，且必须声明域名白名单
+        If info.Permissions.Contains("link.network") Then
+            If info.Category <> "link" Then Throw New ExtApiException(-32001, "link.network 仅允许联机拓展申请")
+            If info.Domains.Count = 0 OrElse info.Domains.Count > MaxLinkDomains Then
+                Throw New ExtApiException(-32001, "link.network 必须声明 1~" & MaxLinkDomains & " 个域名")
+            End If
+            For Each d As String In info.Domains
+                If Not Regex.IsMatch(d, "^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$") OrElse d.Contains("..") Then
+                    Throw New ExtApiException(-32001, "域名不合法：" & d)
+                End If
+            Next
         End If
     End Sub
 
@@ -839,9 +862,127 @@ Public Module ModExt
                 End If
                 Return New JObject()
 
+            Case "link.http"
+                Return HandleLinkHttp(info, params)
+
             Case Else
                 Throw New ExtApiException(-32601, "method not found: " & method)
         End Select
+    End Function
+
+    ''' <summary>
+    ''' 联机拓展的受控联网能力：宿主代发 HTTPS 请求，严格限定在 manifest.domains 白名单内。
+    ''' 扩展进程自己拿不到 socket / DNS / 凭据，也访问不了启动器配置与账号信息。
+    ''' </summary>
+    Private ReadOnly LinkHttpTimes As New Dictionary(Of String, List(Of DateTime))()
+    Private ReadOnly LinkHttpLock As New Object()
+
+    Private Function HandleLinkHttp(info As ExtInfo, params As JObject) As JObject
+        Dim UrlText = If(params.Value(Of String)("url"), "")
+        Dim Method = If(params.Value(Of String)("method"), "GET").Trim().ToUpperInvariant()
+        Dim Body = If(params.Value(Of String)("body"), "")
+        If Not {"GET", "POST"}.Contains(Method) Then Throw New ExtApiException(-32602, "仅允许 GET / POST")
+        Dim Uri As Uri
+        If Not Uri.TryCreate(UrlText, UriKind.Absolute, Uri) OrElse Uri.Scheme <> Uri.UriSchemeHttps Then
+            Throw New ExtApiException(-32602, "只允许 HTTPS URL")
+        End If
+        Dim Host = Uri.Host.ToLowerInvariant()
+        Dim Allowed As Boolean = False
+        For Each Domain In info.Domains
+            If Host = Domain OrElse Host.EndsWith("." & Domain, StringComparison.Ordinal) Then Allowed = True : Exit For
+        Next
+        If Not Allowed Then Throw New ExtApiException(-32001, "目标域名不在拓展白名单内：" & Host)
+        If Encoding.UTF8.GetByteCount(Body) > 256 * 1024 Then Throw New ExtApiException(-32602, "请求体过大")
+
+        SyncLock LinkHttpLock
+            Dim Now = DateTime.Now
+            If Not LinkHttpTimes.ContainsKey(info.Id) Then LinkHttpTimes(info.Id) = New List(Of DateTime)()
+            Dim Times = LinkHttpTimes(info.Id)
+            Times.RemoveAll(Function(t) (Now - t).TotalMinutes > 1)
+            If Times.Count >= 60 Then Throw New ExtApiException(-32002, "网络请求过于频繁")
+            Times.Add(Now)
+        End SyncLock
+
+        Dim Req = CType(WebRequest.Create(Uri), HttpWebRequest)
+        Req.Method = Method
+        Req.Timeout = 15000
+        Req.ReadWriteTimeout = 15000
+        Req.UserAgent = $"TYWLauncher-Ext/{VersionBaseName}"
+        Req.Accept = "application/json, text/plain, */*"
+        Dim Headers = TryCast(params.Property("headers")?.Value, JObject)
+        If Headers IsNot Nothing Then
+            For Each Prop In Headers.Properties()
+                Dim HName = Prop.Name
+                If Not {"Authorization", "Content-Type", "Accept", "X-Requested-With"}.Contains(HName, StringComparer.OrdinalIgnoreCase) Then Continue For
+                Dim HVal = Prop.Value?.ToString()
+                If Not String.IsNullOrEmpty(HVal) Then Req.Headers(HName) = HVal
+            Next
+        End If
+        If Method = "POST" Then
+            Req.ContentType = If(Req.ContentType, "application/json; charset=utf-8")
+            Dim Bytes = Encoding.UTF8.GetBytes(Body)
+            Req.ContentLength = Bytes.Length
+            Using S = Req.GetRequestStream()
+                S.Write(Bytes, 0, Bytes.Length)
+            End Using
+        End If
+        Try
+            Using Resp = CType(Req.GetResponse(), HttpWebResponse)
+                Return ReadLinkHttpResponse(Resp)
+            End Using
+        Catch ex As WebException
+            Dim Resp = TryCast(ex.Response, HttpWebResponse)
+            If Resp IsNot Nothing Then
+                Using Resp
+                    Return ReadLinkHttpResponse(Resp)
+                End Using
+            End If
+            Throw New ExtApiException(-32000, "网络请求失败：" & ex.Message)
+        End Try
+    End Function
+
+    Private Function ReadLinkHttpResponse(Resp As HttpWebResponse) As JObject
+        Dim Text As String = ""
+        Using Reader As New StreamReader(Resp.GetResponseStream(), Encoding.UTF8)
+            Dim Buf(65535) As Char
+            Dim Total As Integer = 0
+            Do While True
+                Dim Read = Reader.Read(Buf, 0, Buf.Length)
+                If Read <= 0 Then Exit Do
+                Total += Read
+                If Total > 512 * 1024 Then Throw New ExtApiException(-32002, "响应内容过大")
+                Text &= New String(Buf, 0, Read)
+            Loop
+        End Using
+        Return New JObject From {{"status", CInt(Resp.StatusCode)}, {"body", Text}}
+    End Function
+
+    ''' <summary>宿主主动调用已启用拓展的内部方法（用于联机拓展面板）。</summary>
+    Public Function CallExtension(id As String, method As String, Optional params As JObject = Nothing, Optional timeoutMs As Integer = 15000) As JObject
+        Dim info As ExtInfo = Nothing
+        SyncLock LockObj
+            If Not Extensions.TryGetValue(id, info) Then Throw New Exception("未找到拓展：" & id)
+        End SyncLock
+        If info.State <> ExtState.Enabled OrElse info.Host Is Nothing OrElse Not info.Host.IsAlive Then
+            Throw New Exception("拓展未启用或未运行：" & info.Name)
+        End If
+        If params Is Nothing Then params = New JObject()
+        Dim Inv As New JObject From {{"method", method}, {"params", params}}
+        Return info.Host.Call("invoke", Inv, timeoutMs)
+    End Function
+
+    ''' <summary>已启用的联机拓展列表。</summary>
+    Public Function LinkExtensions() As List(Of ExtInfo)
+        SyncLock LockObj
+            Return Extensions.Values.Where(Function(x) x.Category = "link" AndAlso x.State = ExtState.Enabled).ToList()
+        End SyncLock
+    End Function
+
+    ''' <summary>判断指定联机拓展（完整 id 或 id 关键字）是否已加载。</summary>
+    Public Function IsLinkExtensionLoaded(idOrKeyword As String) As Boolean
+        If String.IsNullOrWhiteSpace(idOrKeyword) Then Return False
+        Return LinkExtensions().Any(Function(x) x.Id.Equals(idOrKeyword, StringComparison.OrdinalIgnoreCase) OrElse
+                                       x.Id.IndexOf(idOrKeyword, StringComparison.OrdinalIgnoreCase) >= 0)
     End Function
 
     Private Function CheckKey(key As String) As String

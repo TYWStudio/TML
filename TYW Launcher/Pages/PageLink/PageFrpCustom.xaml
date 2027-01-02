@@ -1,0 +1,46 @@
+<local:PageFrpCustom
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL"
+    x:Class="PageFrpCustom"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel Margin="25,10,25,25" Name="PanMain">
+            <local:MyCard Margin="0,15,0,15" Title="自定义 FRP · 服务端自动分发客户端">
+                <StackPanel Margin="20,44,18,20">
+                    <TextBlock x:Name="LabIntro" TextWrapping="Wrap" FontSize="12" Opacity="0.75" Margin="0,0,0,14"
+                               Text="frpc.exe 由启动器从 TYW 服务端自动下载并按版本更新，无需手动选择或安装。填写你自己的 frps 信息后可在下方创建隧道。" />
+                    <Grid Margin="0,0,0,10" Height="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="80" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="frps 地址" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TextServer" Grid.Column="1" Height="28" HintText="自建 frps 地址或域名" Margin="0,0,10,0" />
+                        <local:MyTextBox x:Name="TextServerPort" Grid.Column="2" Height="28" Text="7000" Margin="0,0,10,0" />
+                        <TextBlock Grid.Column="3" Text="端口" VerticalAlignment="Center" Opacity="0.7" FontSize="12" />
+                    </Grid>
+                    <Grid Margin="0,0,0,10" Height="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="认证令牌" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TextToken" Grid.Column="1" Height="28" HintText="auth.token（可选）" Margin="0,0,10,0" />
+                        <TextBlock Grid.Column="2" Text="认证用户" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TextUser" Grid.Column="3" Height="28" HintText="可选" />
+                    </Grid>
+                    <Grid Margin="0,8,0,0" Height="32">
+                        <local:MyButton x:Name="BtnSave" MinWidth="110" Text="保存配置" Padding="13,0" HorizontalAlignment="Left" ColorType="Highlight" />
+                        <TextBlock x:Name="LabFrpc" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="12" Opacity="0.6" />
+                    </Grid>
+                </StackPanel>
+            </local:MyCard>
+            <StackPanel Name="PanCommon" />
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:PageFrpCustom>

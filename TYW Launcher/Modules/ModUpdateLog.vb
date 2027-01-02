@@ -7,6 +7,20 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 275 '1.1.65 正式版
+                Return ("1.1.65", New String() {
+                    "联机 FRP 拆分为各服务商独立子页：自定义 FRP、CHMLFrp、OpenFrp、樱花 Frp 均拥有独立界面与差异化配置",
+                    "不再需要手动选择 frpc.exe：启动隧道时自动从服务端按架构下载对应客户端，自定义模式客户端仅从 TYW 服务端获取",
+                    "各服务商支持通过官方 API 拉取隧道列表、选择隧道、创建与删除隧道，并支持按节点列表创建",
+                    "新增闭源 NatApp 联网拓展：仅加载拓展后出现 NatApp 子页；联机拓展框架新增受控 HTTPS 联网能力（域名白名单）与远端目录自动加载",
+                    "联机拓展与 frpc 客户端清单改由服务端 FRP/catalog.json 统一联网分发，后续新增服务商无需更新客户端"})
+            Case 276 '1.1.65 快照版
+                Return ("1.1.65 快照版", New String() {
+                    "与正式版同步：FRP 独立子页、客户端自动下载、隧道 API 增删改与 NatApp 闭源联网拓展"})
+            Case 277 '1.1.65 内测版
+                Return ("1.1.65 内测版", New String() {
+                    "与正式版同源：验证联机拓展联网框架与 NatApp 拓展",
+                    "内测版不提供自动更新"})
             Case 272 '1.1.64 正式版
                 Return ("1.1.64", New String() {
                     "基岩版内置模组管理（版本设置 - 基岩版模组）：支持 LeviLamina 加载器、LIP 包、.mcmod / .zip 模组包和单个 .dll 原生模组，启用/禁用与 LIP 状态按版本独立保存",

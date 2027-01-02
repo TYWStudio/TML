@@ -21,6 +21,10 @@ Friend Class ExtHost
     Private StdIn As StreamWriter = Nothing
     Private ReadOnly SendLock As New Object
     Private ReadOnly Handshake As New Threading.ManualResetEventSlim(False)
+    Private NextCallId As Integer = 1000
+    Private ReadOnly PendingLock As New Object()
+    Private ReadOnly PendingWaits As New Dictionary(Of String, Threading.ManualResetEventSlim)()
+    Private ReadOnly PendingResults As New Dictionary(Of String, JToken)()
     Private Ready As Boolean = False
     Private Stopping As Boolean = False
     Private ExitReported As Boolean = False
@@ -152,6 +156,8 @@ Friend Class ExtHost
         p("language") = Threading.Thread.CurrentThread.CurrentUICulture.Name
         p("privateDir") = Info.PrivateDir
         p("permissions") = JArray.FromObject(Info.Permissions)
+        p("category") = Info.Category
+        p("domains") = JArray.FromObject(Info.Domains)
         p("nonce") = Nonce
         init("params") = p
         SendObject(init)
@@ -229,6 +235,63 @@ Friend Class ExtHost
         p("data") = If(data, New JObject())
         obj("params") = p
         SendObject(obj)
+    End Sub
+
+    ''' <summary>宿主 → 扩展 调用（例如 invoke 联机扩展的内部方法），等待扩展响应。</summary>
+    Friend Function Call(method As String, params As JObject, Optional timeoutMs As Integer = 15000) As JObject
+        If Not IsAlive Then Throw New Exception("拓展进程未运行")
+        Dim CallId As Integer
+        Dim WaitEvent As Threading.ManualResetEventSlim
+        SyncLock PendingLock
+            NextCallId += 1
+            CallId = NextCallId
+            WaitEvent = New Threading.ManualResetEventSlim(False)
+            PendingWaits(CallId.ToString()) = WaitEvent
+        End SyncLock
+        Try
+            Dim obj As New JObject()
+            obj("id") = CallId
+            obj("method") = method
+            obj("params") = If(params, New JObject())
+            SendObject(obj)
+            If Not WaitEvent.Wait(timeoutMs) Then Throw New Exception("拓展响应超时：" & method)
+            Dim Reply As JToken = Nothing
+            SyncLock PendingLock
+                If PendingResults.ContainsKey(CallId.ToString()) Then Reply = PendingResults(CallId.ToString())
+            End SyncLock
+            If Reply Is Nothing Then Throw New Exception("拓展无响应：" & method)
+            Dim Resp = TryCast(Reply, JObject)
+            If Resp Is Nothing Then Throw New Exception("拓展响应格式错误")
+            If Resp.Property("error") IsNot Nothing Then
+                Dim Err = Resp("error")
+                Throw New Exception("拓展返回错误：" & If(Err.Value(Of String)("message"), Err.ToString()))
+            End If
+            Return TryCast(Resp.Property("result")?.Value, JObject)
+        Finally
+            SyncLock PendingLock
+                PendingWaits.Remove(CallId.ToString())
+                PendingResults.Remove(CallId.ToString())
+            End SyncLock
+            WaitEvent.Dispose()
+        End Try
+    End Function
+
+    Private Function TakePending(id As String, token As JToken) As Boolean
+        SyncLock PendingLock
+            If Not PendingWaits.ContainsKey(id) Then Return False
+            PendingResults(id) = token
+            PendingWaits(id).Set()
+            Return True
+        End SyncLock
+    End Function
+
+    Private Sub FailAllPending()
+        SyncLock PendingLock
+            For Each kv In PendingWaits
+                PendingResults(kv.Key) = New JObject From {{"error", New JObject From {{"message", "拓展进程已退出"}}}}
+                kv.Value.Set()
+            Next
+        End SyncLock
     End Sub
 
     Private Sub SendResult(id As JToken, result As JObject)
@@ -309,11 +372,16 @@ Friend Class ExtHost
                 End Sub)
             Return
         End If
-        If msg.Property("id") IsNot Nothing AndAlso Convert.ToString(msg.Property("id").Value) = "1" Then
-            Dim result As JObject = TryCast(msg.Property("result")?.Value, JObject)
-            If result IsNot Nothing AndAlso result.Value(Of Boolean?)("ready") = True Then
-                Ready = True
-                Handshake.Set()
+        If msg.Property("id") IsNot Nothing Then
+            Dim IdText = Convert.ToString(msg.Property("id").Value)
+            If IdText = "1" Then
+                Dim result As JObject = TryCast(msg.Property("result")?.Value, JObject)
+                If result IsNot Nothing AndAlso result.Value(Of Boolean?)("ready") = True Then
+                    Ready = True
+                    Handshake.Set()
+                End If
+            ElseIf msg.Property("result") IsNot Nothing OrElse msg.Property("error") IsNot Nothing Then
+                TakePending(IdText, msg)
             End If
         End If
     End Sub
@@ -332,6 +400,7 @@ Friend Class ExtHost
         If ExitReported Then Return
         ExitReported = True
         Ready = False
+        FailAllPending()
         Handshake.Set()
         If Not Stopping Then
             Try
@@ -365,6 +434,7 @@ Friend Class ExtHost
         Catch
         End Try
         Ready = False
+        FailAllPending()
         Handshake.Set()
     End Sub
 

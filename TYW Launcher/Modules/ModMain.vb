@@ -392,7 +392,11 @@ EndHint:
     '联机页面声明
     Public FrmLinkLeft As PageLinkLeft
     Public FrmLinkMain As PageLinkMain
-    Public FrmLinkFrp As PageLinkFrp
+    Public FrmFrpCustom As PageFrpCustom
+    Public FrmFrpChml As PageFrpChml
+    Public FrmFrpOpen As PageFrpOpen
+    Public FrmFrpSakura As PageFrpSakura
+    Public FrmFrpNatApp As PageFrpNatApp
     Public FrmServerList As PageServerList
 
     '下载页面声明

@@ -116,6 +116,7 @@ manifest 的 `permissions` 只能填下面这些；运行时调用未授权方�
 | `events` | `event.subscribe` | 订阅第 4 节白名单事件；数据一律脱敏 |
 | `storage` | `storage.get` / `storage.set` | 读写**扩展私有目录内**的键值；key 仅 `[A-Za-z0-9._-]`，value ≤ 64 KiB |
 | `settings` | `settings.get` / `settings.set` | 只读写 `ext.<extId>.` 命名空间；value ≤ 8 KiB |
+| `link.network` | `link.http` | **仅限 `category: "link"` 的联机拓展**：由宿主代发 HTTPS GET/POST，目标主机必须命中 manifest `domains` 白名单（≤ 8 个），单次响应 ≤ 512 KiB，60 次/分钟限频；扩展进程自身仍无 socket / DNS 权限 |
 
 `storage` 的路径校验：解析为绝对路径后必须仍落在 `privateDir` 内，
 禁止 `..`、绝对路径、符号链接、设备名；写操作原子替换，单扩展总量 ≤ 1 MiB。
@@ -139,6 +140,7 @@ manifest 的 `permissions` 只能填下面这些；运行时调用未授权方�
 * 任意文件读写 / 目录遍历 / 读取启动器配置、数据库、日志、缓存中的凭据；
 * 任意进程启动、shell / 命令行执行、`exec` / `spawn` / `system`；
 * 任意网络访问：HTTP / socket / DNS / 代理 / 下载 / 上传（防 SSRF、防数据外带）；
+  联机拓展（`category: "link"`）只能通过宿主的 `link.http` 访问白名单域名，不能直接联网；
 * 账户与凭据：微软/外置登录 token、刷新令牌、设备码、内测码、更新码、服务端地址、通信密钥；
 * 注册表、系统环境变量（子进程只拿到最少白名单）、剪贴板、输入注入、截图、提权；
 * 修改启动器设置（除自身命名空间）、安装/卸载、下载、启动或结束游戏、触发自更新、退出启动器；
