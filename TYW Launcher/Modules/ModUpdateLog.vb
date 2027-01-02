@@ -7,6 +7,20 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 272 '1.1.64 正式版
+                Return ("1.1.64", New String() {
+                    "基岩版内置模组管理（版本设置 - 基岩版模组）：支持 LeviLamina 加载器、LIP 包、.mcmod / .zip 模组包和单个 .dll 原生模组，启用/禁用与 LIP 状态按版本独立保存",
+                    "基岩版下载增加多次重试、磁盘缓存与失败重试按钮，修复网络波动时版本列表偶发不显示",
+                    "基岩版安装优先解压到对应版本目录并在本地就地注册，避免多版本覆盖冲突；修复 GDK 版启动与依赖检查",
+                    "基岩版使用与 Java 版一致的启动动画；下载/导出任务不再自动跳转任务页，Windows 任务栏不再显示安装进度",
+                    "基岩版服务器列表适配 server_list.json（按 UWP / GDK 玩家档案区分），支持 UDP 延迟检测并自动复制地址"})
+            Case 273 '1.1.64 快照版
+                Return ("1.1.64 快照版", New String() {
+                    "与正式版同步：基岩版模组管理、下载稳定性、版本目录解压与启动动画"})
+            Case 274 '1.1.64 内测版
+                Return ("1.1.64 内测版", New String() {
+                    "与正式版同源：验证基岩版模块化与服务器列表适配",
+                    "内测版不提供自动更新"})
             Case 269 '1.1.63 正式版
                 Return ("1.1.63", New String() {
                     "基岩版下载拆分为独立页面：在「下载 - 基岩版下载」中统一管理正式版与预览版，不再与原版游戏列表混排",

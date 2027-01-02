@@ -672,6 +672,7 @@ Restart:
     Public LoaderTaskbar As New ConcurrentList(Of LoaderBase)
     Public LoaderTaskbarProgress As Double = 0 '平滑后的进度
     Private LoaderTaskbarProgressLast As Shell.TaskbarItemProgressState = Shell.TaskbarItemProgressState.None
+    Private LoaderTaskbarHasTaskLast As Boolean = False
 
     Public Sub LoaderTaskbarAdd(Of T)(Loader As LoaderCombo(Of T))
         If FrmSpeedLeft IsNot Nothing Then FrmSpeedLeft.TaskRemove(Loader)
@@ -698,18 +699,15 @@ Restart:
                 LoaderTaskbarProgress = LoaderTaskbarProgress * 0.9 + NewProgress * 0.1
             End If
             RunInUi(Sub() FrmMain.BtnExtraDownload.Progress = LoaderTaskbarProgress)
-            '更新任务栏信息
-            If Not LoaderTaskbar.Any() OrElse LoaderTaskbarProgress = 1 Then
-                NewState = Shell.TaskbarItemProgressState.None
-            ElseIf LoaderTaskbarProgress < 0.015 Then
-                NewState = Shell.TaskbarItemProgressState.Indeterminate
-            Else
-                NewState = Shell.TaskbarItemProgressState.Normal
-                FrmMain.TaskbarItemInfo.ProgressValue = LoaderTaskbarProgress
-            End If
+            '不把游戏/安装进度显示在 Windows 任务栏图标上，只在启动器右下角任务按钮显示
+            NewState = Shell.TaskbarItemProgressState.None
             If LoaderTaskbarProgressLast <> NewState Then
                 LoaderTaskbarProgressLast = NewState
                 FrmMain.TaskbarItemInfo.ProgressState = NewState
+            End If
+            Dim HasTask As Boolean = LoaderTaskbar.Any()
+            If HasTask <> LoaderTaskbarHasTaskLast Then
+                LoaderTaskbarHasTaskLast = HasTask
                 FrmMain.BtnExtraDownload.ShowRefresh()
             End If
         Catch ex As Exception

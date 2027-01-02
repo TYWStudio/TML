@@ -1023,7 +1023,11 @@ Public Class FormMain
                 Try
                     Logger.Info("文件为压缩包，尝试作为整合包安装")
                     ModpackInstall(FilePath)
-                    RunInUi(Sub() FrmMain.PageChange(FormMain.PageType.TaskManager))
+                    RunInUi(Sub()
+                                FrmMain.BtnExtraDownload.ShowRefresh()
+                                FrmMain.BtnExtraDownload.Ribble()
+                                Hint("整合包安装已加入右下角任务列表", HintType.Blue)
+                            End Sub)
                     Return
                 Catch ex As Exception
                     If RestrictMcDownload AndAlso ex.Message = "为遵守相关法律法规，TYW Launcher 暂时不再提供 MC 下载功能，非常抱歉 qwq……" Then
@@ -1207,6 +1211,7 @@ Public Class FormMain
         InstanceBehPack = 7
         InstanceMap = 8
         InstanceServerList = 9
+        InstanceBedrockMod = 10
     End Enum
     ''' <summary>
     ''' 获取次级页面的名称。若并非次级页面则返回空字符串，故可以以此判断是否为次级页面。

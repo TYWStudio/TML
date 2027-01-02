@@ -367,7 +367,8 @@ GroupDone:
             Loader.Start(McFolderSelected & "versions\" & InstanceName & "\")
             LoaderTaskbarAdd(Loader)
             FrmMain.BtnExtraDownload.ShowRefresh()
-            FrmMain.PageChange(FormMain.PageType.TaskManager)
+            FrmMain.BtnExtraDownload.Ribble()
+            Hint("下载已加入右下角任务列表，可继续浏览其它页面", HintType.Blue)
 
         Catch ex As Exception
             Logger.Error(ex, "下载资源整合包失败")

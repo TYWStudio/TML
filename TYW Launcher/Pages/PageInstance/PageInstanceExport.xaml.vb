@@ -430,7 +430,7 @@ Public Class PageInstanceExport
         Dim LoaderName As String = $"导出整合包：" & PackName
         For Each OngoingLoader In LoaderTaskbar
             If OngoingLoader.Name <> LoaderName Then Continue For
-            FrmMain.PageChange(FormMain.PageType.TaskManager)
+            Hint("该整合包正在导出中，可在右下角任务列表查看进度", HintType.Blue)
             Return
         Next
 
@@ -763,7 +763,7 @@ Public Class PageInstanceExport
         LoaderTaskbarAdd(MainLoader)
         FrmMain.BtnExtraDownload.ShowRefresh()
         FrmMain.BtnExtraDownload.Ribble()
-        FrmMain.PageChange(FormMain.PageType.TaskManager)
+        Hint("导出任务已加入右下角任务列表", HintType.Blue)
     End Sub
 
 #End Region

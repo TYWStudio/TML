@@ -15,14 +15,46 @@ Public Class PageDownloadBedrock
             PanBedrock.Children.Clear()
             Return
         End If
+        '先显示加载提示，避免网络慢时页面看起来"没显示"
+        RunInUi(Sub() ShowStatus("正在加载基岩版版本列表……", False))
         RunInNewThread(Sub()
-                        Try
-                            ModBedrock.BedrockVersionListLoad(Force)
-                            RunInUi(AddressOf BedrockCardBuild)
-                        Catch ex As Exception
-                            Logger.Warn(ex, "加载基岩版列表失败，基岩版下载页不显示版本")
-                        End Try
+                        Dim LastError As Exception = Nothing
+                        For Attempt = 1 To 3
+                            Try
+                                ModBedrock.BedrockVersionListLoad(Force OrElse Attempt > 1)
+                                RunInUi(AddressOf BedrockCardBuild)
+                                Return
+                            Catch ex As Exception
+                                LastError = ex
+                                Logger.Warn(ex, $"第 {Attempt} 次加载基岩版列表失败")
+                                If Attempt < 3 Then Thread.Sleep(500 * Attempt)
+                            End Try
+                        Next
+                        Dim Msg As String = If(LastError Is Nothing, "未知错误", LastError.Message)
+                        RunInUi(Sub() ShowStatus("基岩版版本列表加载失败：" & Msg & vbCrLf & "点击此处重试", True))
                     End Sub, "Bedrock Install List")
+    End Sub
+
+    ''' <summary>显示加载中 / 失败重试提示，替代空白页面。</summary>
+    Private Sub ShowStatus(Text As String, CanRetry As Boolean)
+        PanBedrock.Children.Clear()
+        If CanRetry Then
+            Dim Btn As New MyButton With {
+                .Text = Text,
+                .Margin = New Thickness(0, 20, 0, 0),
+                .Padding = New Thickness(14, 10, 14, 10),
+                .HorizontalAlignment = HorizontalAlignment.Left,
+                .ColorType = MyButton.ColorState.Highlight}
+            AddHandler Btn.Click, Sub() RefreshList(True)
+            PanBedrock.Children.Add(Btn)
+        Else
+            PanBedrock.Children.Add(New TextBlock With {
+                .Text = Text,
+                .Margin = New Thickness(4, 18, 0, 0),
+                .FontSize = 14,
+                .Foreground = ColorGray4,
+                .TextWrapping = TextWrapping.Wrap})
+        End If
     End Sub
 
     ''' <summary>构建基岩版栏目卡片（UI 线程）。</summary>

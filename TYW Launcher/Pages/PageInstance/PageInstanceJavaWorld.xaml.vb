@@ -163,7 +163,7 @@ Public Class PageInstanceJavaWorld
         LoaderTaskbarAdd(MainLoader)
         FrmMain.BtnExtraDownload.ShowRefresh()
         FrmMain.BtnExtraDownload.Ribble()
-        FrmMain.PageChange(FormMain.PageType.TaskManager)
+        Hint("任务已加入右下角任务列表", HintType.Blue)
     End Sub
 
     ''' <summary>启动当前版本并自动打开指定地图。
@@ -287,7 +287,7 @@ Public Class PageInstanceJavaWorld
         LoaderTaskbarAdd(MainLoader)
         FrmMain.BtnExtraDownload.ShowRefresh()
         FrmMain.BtnExtraDownload.Ribble()
-        FrmMain.PageChange(FormMain.PageType.TaskManager)
+        Hint("任务已加入右下角任务列表", HintType.Blue)
     End Sub
 
     Private Sub BtnImport_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnImport.Click, BtnHintImport.Click

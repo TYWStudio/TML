@@ -367,6 +367,9 @@
     <Compile Include="Pages\PageInstance\PageInstanceBedrockWorld.xaml.vb">
       <DependentUpon>PageInstanceBedrockWorld.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Pages\PageInstance\PageInstanceBedrockMod.xaml.vb">
+      <DependentUpon>PageInstanceBedrockMod.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Pages\PageInstance\PageInstanceJavaWorld.xaml.vb">
       <DependentUpon>PageInstanceJavaWorld.xaml</DependentUpon>
     </Compile>
@@ -387,6 +390,7 @@
     <Compile Include="Modules\Minecraft\ModBedrock.vb" />
     <Compile Include="Modules\Minecraft\ModJavaWorld.vb" />
     <Compile Include="Modules\Minecraft\ModBedrockAuth.vb" />
+    <Compile Include="Modules\Minecraft\ModBedrockMod.vb" />
     <Compile Include="Pages\PageOther\PageOtherTest.xaml.vb">
       <DependentUpon>PageOtherTest.xaml</DependentUpon>
     </Compile>
@@ -756,6 +760,10 @@
     <Page Include="Pages\PageInstance\PageInstanceBedrockPack.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Pages\PageInstance\PageInstanceBedrockMod.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
     </Page>
     <Page Include="Pages\PageInstance\PageInstanceBedrockWorld.xaml">
       <SubType>Designer</SubType>

@@ -28,6 +28,11 @@ Public Class PageServerList
     Private Sub UpdateNote()
         If LabNote Is Nothing Then Return
         Dim Inst = SelectedMcInstance
+        If Inst IsNot Nothing AndAlso Inst.IsBedrock Then
+            LabNote.Text = $"当前版本：{Inst.Name}｜渠道：{If(Inst.BedrockChannel = "preview", "预览版", "正式版")}（{If(Inst.BedrockBuildType, "UWP")}）｜读取文件：{ModServerList.ServerListDatPath(Inst)}" & vbCrLf &
+                           "此列表直接读写基岩版对应玩家档案 / com.mojang 的 server_list.json（默认端口 19132）。点「打开」会切回主页、启动基岩版并自动复制服务器地址；进入游戏后在服务器页粘贴地址即可连接。"
+            Return
+        End If
         Dim Head As String = ""
         If Inst IsNot Nothing Then
             Dim Indie As Boolean = PathUtils.IsSame(Inst.PathIndie, Inst.PathVersion)
@@ -144,7 +149,11 @@ Public Class PageServerList
             Return
         End If
         If Instance.IsBedrock Then
-            Hint("服务器列表自动加入目前仅支持 Java 版，请切换到 Java 版后再试！", HintType.Red)
+            Hint($"正在启动 {Instance.Name} 并准备加入「{Server.Name}」（{Server.Address}）……", HintType.Blue)
+            McLaunchStart(New McLaunchOptions With {
+                .Instance = Instance,
+                .ServerIp = Server.Address
+            })
             Return
         End If
         Hint($"正在启动 {Instance.Name} 并加入「{Server.Name}」（{Server.Address}）……", HintType.Blue)
@@ -183,10 +192,13 @@ Public Class PageServerList
         Name = Name.Trim()
         If Name = "" Then Hint("服务器名称不能为空！", HintType.Red) : Return
 
-        Dim AddressInput = MyMsgBoxInput("服务器地址", "输入服务器 IP 与端口（省略端口时默认 25565）。", OldAddress, HintText:="例如：mc.example.com:25565")
+        Dim IsBedrock As Boolean = SelectedMcInstance IsNot Nothing AndAlso SelectedMcInstance.IsBedrock
+        Dim DefaultPort As Integer = If(IsBedrock, 19132, 25565)
+        Dim AddressInput = MyMsgBoxInput("服务器地址", $"输入服务器 IP 与端口（省略端口时默认 {DefaultPort}）。", OldAddress,
+                                         HintText:=If(IsBedrock, "例如：play.example.com:19132", "例如：mc.example.com:25565"))
         If AddressInput Is Nothing Then Return
         Dim Normalized As String = ""
-        Dim Err = ModServerList.ServerCheckAddress(AddressInput, Normalized)
+        Dim Err = ModServerList.ServerCheckAddress(AddressInput, Normalized, DefaultPort)
         If Err IsNot Nothing Then
             Hint(Err, HintType.Red)
             Return
@@ -264,8 +276,9 @@ Public Class PageServerList
         Hint("正在检测服务器连通性……", HintType.Blue)
         RunInNewThread(
             Sub()
+                Dim IsBedrock As Boolean = SelectedMcInstance IsNot Nothing AndAlso SelectedMcInstance.IsBedrock
                 For Each Server In Snapshot
-                    Dim Ms = ModServerList.ServerTryConnect(Server.Address)
+                    Dim Ms = If(IsBedrock, ModServerList.BedrockServerTryConnect(Server.Address), ModServerList.ServerTryConnect(Server.Address))
                     RunInUi(Sub()
                                 LatencyMap(Server.Id) = Ms
                                 RenderFilteredList()

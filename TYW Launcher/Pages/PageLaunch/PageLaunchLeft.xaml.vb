@@ -729,7 +729,7 @@ ExitRefresh:
                 For Each Loader In McLaunchLoaderReal.GetLoaderList(False)
                     If Loader.State = LoadState.Loading OrElse Loader.State = LoadState.Waiting Then
                         LabLaunchingStage.Text = Loader.Name
-                        IsLaunched = Loader.Name = "等待游戏窗口出现" OrElse Loader.Name = "结束处理"
+                        IsLaunched = Loader.Name = "等待游戏窗口出现" OrElse Loader.Name = "结束处理" OrElse Loader.Name = "启动基岩版"
                         Exit Try
                     End If
                 Next
@@ -836,35 +836,152 @@ ExitRefresh:
 
 #Region "基岩版启动"
 
+    ''' <summary>基岩版启动加载器，与 Java 版共用启动中动画与进度条。</summary>
+    Public BedrockLaunchLoader As LoaderCombo(Of Object) = Nothing
+    Private BedrockPendingGdkPkg As ModBedrock.BedrockGdkPackage = Nothing
+    Private BedrockPendingAccount As ModBedrockAuth.BedrockAccount = Nothing
+
     ''' <summary>
-    ''' 启动当前选中的基岩版实例。基岩版与 Java 版共用「启动游戏」按钮，由启动入口统一调用。
-    ''' 基岩版只能用微软账户，启动前会确保客户端已登录 Xbox 账户，没登录就弹出系统登录窗口让用户登录。
+    ''' 启动当前选中的基岩版实例。基岩版与 Java 版共用「启动游戏」按钮与启动中动画，
+    ''' 启动前会确保客户端已登录 Xbox 账户，没登录就弹出系统登录窗口让用户登录。
     ''' </summary>
     Public Sub BedrockLaunchSelected()
         Dim Instance As McInstance = McInstanceSelected
         If Instance Is Nothing OrElse Not Instance.IsBedrock Then Return
-        Dim Preview As Boolean = Instance.BedrockChannel = "preview"
-        If Instance.BedrockBuildType = "GDK" Then
-            BedrockLaunchGdk(Instance)
+        If McLaunchLoader.State = LoadState.Loading OrElse
+           (BedrockLaunchLoader IsNot Nothing AndAlso BedrockLaunchLoader.State = LoadState.Loading) Then
+            Hint("已有游戏正在启动中！", HintType.Red)
             Return
         End If
-        Hint("正在检查基岩版的 Xbox 登录状态……")
-        Dim Hwnd As IntPtr = New System.Windows.Interop.WindowInteropHelper(FrmMain).Handle
+        '必须放到后台线程，保证启动动画可以正常渲染
         RunInNewThread(
             Sub()
-                Dim Installed As String = ModBedrock.BedrockGetInstalled(Preview)
-                'UWP 版的 Xbox 登录依赖随系统自带，不需要额外装东西；只有 GDK 版才检查 Gaming Services
-                Dim Missing As List(Of String) = Nothing
-                Dim Account As ModBedrockAuth.BedrockAccount = Nothing
-                Dim FailMessage As String = ""
-                Try
-                    Account = ModBedrockAuth.EnsureSignedIn(Hwnd)
-                Catch ex As Exception
-                    Logger.Warn(ex, "基岩版 Xbox 登录未完成")
-                    FailMessage = ex.Message
-                End Try
-                RunInUi(Sub() BedrockLaunchCheck(Preview, Installed, Missing, Account, FailMessage))
-            End Sub, "Bedrock Detect Launch")
+                CurrentLaunchOptions = New McLaunchOptions With {.Instance = Instance}
+                BedrockPendingGdkPkg = Nothing
+                BedrockPendingAccount = Nothing
+                RunInUiWait(
+                    Sub()
+                        PageChangeToLaunching()
+                        LabLaunchingMethod.Text = "微软账户（Xbox）"
+                        LabLaunchingStage.Text = "初始化"
+                    End Sub)
+                ShowProgress = 0
+                Dim Steps As New List(Of LoaderBase) From {
+                    New LoaderTask(Of McInstance, String)("检查 Xbox 账户与游戏文件", AddressOf BedrockLaunchPrepare) With {.ProgressWeight = 4},
+                    New LoaderTask(Of String, Object)("启动基岩版", AddressOf BedrockLaunchExecute) With {.ProgressWeight = 1}
+                }
+                Dim Loader As New LoaderCombo(Of Object)("基岩版启动", Steps) With {.Show = False}
+                BedrockLaunchLoader = Loader
+                McLaunchLoaderReal = Loader
+                Loader.Start(Instance)
+                Do While Loader.State = LoadState.Loading
+                    RunInUi(AddressOf LaunchingRefresh)
+                    Thread.Sleep(100)
+                Loop
+                RunInUi(AddressOf LaunchingRefresh)
+                Select Case Loader.State
+                    Case LoadState.Finished
+                        RunInUi(Sub()
+                                    Hint(Instance.Name & " 启动成功！", HintType.Green)
+                                    PageChangeToLogin()
+                                End Sub)
+                    Case LoadState.Canceled
+                        RunInUi(Sub() PageChangeToLogin())
+                    Case LoadState.Failed
+                        Dim Err As Exception = Loader.Error
+                        Logger.Error(Err, "启动基岩版失败")
+                        RunInUi(Sub()
+                                    Hint("启动基岩版失败：" & If(Err Is Nothing, "未知错误", Err.Message), HintType.Red)
+                                    PageChangeToLogin()
+                                End Sub)
+                End Select
+            End Sub, "Bedrock Launch")
+    End Sub
+
+    ''' <summary>启动准备阶段：校验账户、安装状态与 GDK 包（含版本目录就地注册）。</summary>
+    Private Sub BedrockLaunchPrepare(Loader As LoaderTask(Of McInstance, String))
+        Dim Instance As McInstance = Loader.Input
+        If Instance Is Nothing Then Throw New Exception("未选择要启动的基岩版版本")
+        Dim Preview As Boolean = Instance.BedrockChannel = "preview"
+        If Instance.BedrockBuildType = "GDK" Then
+            Loader.Output = BedrockLaunchPrepareGdk(Instance)
+            Return
+        End If
+        Dim Installed As String = ModBedrock.BedrockGetInstalled(Preview)
+        If Installed Is Nothing Then
+            Throw New Exception($"尚未安装基岩版{If(Preview, "预览版", "正式版")}，请先到「下载 → 基岩版下载」安装。")
+        End If
+        Dim Hwnd As IntPtr = New System.Windows.Interop.WindowInteropHelper(FrmMain).Handle
+        Dim Account As ModBedrockAuth.BedrockAccount = Nothing
+        Try
+            Account = ModBedrockAuth.EnsureSignedIn(Hwnd)
+        Catch ex As Exception
+            Logger.Warn(ex, "基岩版 Xbox 登录未完成")
+            Throw New Exception("启动基岩版需要先登录微软账户（Xbox）：" & ex.Message)
+        End Try
+        BedrockPendingAccount = Account
+        Loader.Output = "uwp"
+    End Sub
+
+    ''' <summary>GDK 版的校验与准备：优先使用版本目录内解包的游戏本体，避免覆盖其它版本。</summary>
+    Private Function BedrockLaunchPrepareGdk(Instance As McInstance) As String
+        ModBedrock.BedrockEnsureGdkRuntime()
+        Dim Channel As String = If(Instance.BedrockChannel = "preview", "preview", "retail")
+        Dim LocalGame As String = PathUtils.AddSlashSuffix(Instance.PathVersion) & "bedrock\game\"
+        If ModBedrock.BedrockGdkLooksUnpacked(LocalGame) Then
+            Try
+                Dim LocalPkg = ModBedrock.BedrockGdkRegisterFolder(LocalGame)
+                If LocalPkg IsNot Nothing Then
+                    BedrockPendingGdkPkg = LocalPkg
+                    Return "gdk"
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "版本目录就地注册失败，改用系统已安装的 GDK 包")
+            End Try
+        End If
+        Dim Packages As List(Of ModBedrock.BedrockGdkPackage) = ModBedrock.BedrockGdkPackages()
+        Dim Pkg As ModBedrock.BedrockGdkPackage = Packages.FirstOrDefault(Function(p) p.Channel = Channel)
+        If Pkg Is Nothing AndAlso Packages.Any Then Pkg = Packages(0)
+        If Pkg Is Nothing Then
+            Dim PkgFile As String = ModBedrock.BedrockFindLocalPackage(PathUtils.AddSlashSuffix(Instance.PathVersion) & "bedrock\")
+            If PkgFile <> "" Then
+                ModBedrock.BedrockInstallGdkPackage(PkgFile)
+                Pkg = ModBedrock.BedrockGdkFindPackage(Channel)
+            End If
+        End If
+        If Pkg Is Nothing Then
+            Throw New Exception("本机还没有安装 GDK 版基岩版，请先到「下载 → 基岩版下载」安装对应版本。")
+        End If
+        BedrockPendingGdkPkg = Pkg
+        Return "gdk"
+    End Function
+
+    ''' <summary>启动执行阶段。</summary>
+    Private Sub BedrockLaunchExecute(Loader As LoaderTask(Of String, Object))
+        Dim Mode As String = Loader.Input
+        If Mode = "gdk" Then
+            ModBedrock.BedrockGdkLaunchPkg(BedrockPendingGdkPkg)
+        Else
+            BedrockLaunchWithTip(Instance.BedrockChannel = "preview", BedrockPendingAccount?.Display)
+        End If
+        '从服务器列表「打开」时把地址复制到剪贴板，基岩版不支持 Java 版的自动进服参数
+        Dim Ip As String = CurrentLaunchOptions?.ServerIp
+        If String.IsNullOrWhiteSpace(Ip) Then
+            Try
+                Ip = ModServerList.ServerAutoJoinAddress(McInstanceSelected)
+            Catch
+            End Try
+        End If
+        If Not String.IsNullOrWhiteSpace(Ip) Then
+            RunInUi(
+                Sub()
+                    Try
+                        ClipboardSet(Ip, False)
+                    Catch
+                    End Try
+                    Hint($"基岩版不支持命令行自动进服，已复制服务器地址 {Ip}，进入游戏后粘贴到服务器地址即可。", HintType.Blue)
+                End Sub)
+        End If
     End Sub
 
     ''' <summary>
@@ -1041,14 +1158,16 @@ ExitRefresh:
                                 "账户可以在 Windows 设置 → 账户 → 电子邮件和账户 里管理。" & vbCrLf &
                                 If(String.IsNullOrEmpty(AccountName), "",
                                    "本次使用的账户：" & AccountName)
-            Select Case MyMsgBox(Msg, "基岩版登录说明", "启动游戏", "账户设置", "取消")
+            Dim Choice As Integer = 0
+            RunInUiWait(Sub() Choice = MyMsgBox(Msg, "基岩版登录说明", "启动游戏", "账户设置", "取消"))
+            Select Case Choice
                 Case 1
                     Settings.Set("BedrockLoginTipShown", True)
                 Case 2
                     StartProcess("explorer.exe", "ms-settings:emailandaccounts")
                     Return
                 Case Else
-                    Return
+                    Throw New OperationCanceledException("已取消启动基岩版")
             End Select
         End If
         ModBedrock.BedrockLaunch(Preview)

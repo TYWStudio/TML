@@ -38,7 +38,9 @@
         CurrentLaunchOptions = If(Options, New McLaunchOptions)
         '预检查
         If Not RunInUi() Then Throw New Exception("McLaunchStart 必须在 UI 线程调用！")
-        If McLaunchLoader.State = LoadState.Loading Then
+        If McLaunchLoader.State = LoadState.Loading OrElse
+           (FrmLaunchLeft IsNot Nothing AndAlso FrmLaunchLeft.BedrockLaunchLoader IsNot Nothing AndAlso
+            FrmLaunchLeft.BedrockLaunchLoader.State = LoadState.Loading) Then
             Hint("已有游戏正在启动中！", HintType.Red)
             Return False
         End If

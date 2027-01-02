@@ -1,4 +1,5 @@
 Imports Newtonsoft.Json
+Imports Newtonsoft.Json.Linq
 Imports System.IO.Compression
 Imports System.Net.Sockets
 Imports System.Security.Cryptography
@@ -55,9 +56,40 @@ Public Module ModServerList
         Return ServerListRootPath(Instance).TrimEnd("\"c, "/"c).ToLowerInvariant()
     End Function
 
-    ''' <summary>当前版本对应的 servers.dat 路径。未开启版本隔离时即 .minecraft 根目录。</summary>
+    ''' <summary>当前版本对应的服务器列表文件路径：Java 为 servers.dat，基岩版为 server_list.json。</summary>
     Public Function ServerListDatPath(Optional Instance As McInstance = Nothing) As String
+        Dim Target = If(Instance, McInstanceSelected)
+        If Target IsNot Nothing AndAlso Target.IsBedrock Then Return BedrockServerListPath(Target)
         Return ServerListRootPath(Instance) & "servers.dat"
+    End Function
+
+    ''' <summary>
+    ''' 基岩版服务器列表路径：UWP 在 com.mojang\server_list.json；
+    ''' GDK 按玩家档案存在 %APPDATA%\Minecraft Bedrock[ Preview]\Users\&lt;玩家ID&gt;\server_list.json。
+    ''' </summary>
+    Public Function BedrockServerListPath(Instance As McInstance) As String
+        If Instance Is Nothing Then Return ModBedrock.BedrockMojangFolder(False, "UWP") & "server_list.json"
+        Dim Preview As Boolean = Instance.BedrockChannel = "preview"
+        Dim BuildType As String = If(Instance.BedrockBuildType, "UWP")
+        '如果版本目录里放了隔离数据，优先用版本自己的 server_list.json
+        Dim Isolated As String = PathUtils.AddSlashSuffix(Instance.PathVersion) & "Minecraft Bedrock\server_list.json"
+        If BuildType = "GDK" Then
+            Dim Base As String = PathUtils.AddSlashSuffix(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)) &
+                                 If(Preview, "Minecraft Bedrock Preview", "Minecraft Bedrock") & "\Users\"
+            If DirectoryUtils.Exists(Base) Then
+                Dim Account = ModBedrockAuth.GetCachedAccount()
+                If Account IsNot Nothing AndAlso Not String.IsNullOrEmpty(Account.Xuid) Then
+                    Dim PlayerPath As String = Base & Account.Xuid & "\server_list.json"
+                    If FileUtils.Exists(PlayerPath) Then Return PlayerPath
+                End If
+                For Each SubDir In Directory.GetDirectories(Base)
+                    Dim PlayerPath As String = PathUtils.AddSlashSuffix(SubDir) & "server_list.json"
+                    If FileUtils.Exists(PlayerPath) Then Return PlayerPath
+                Next
+                Return Base & "Shared\server_list.json"
+            End If
+        End If
+        Return ModBedrock.BedrockMojangFolder(Preview, BuildType) & "server_list.json"
     End Function
 
     ''' <summary>由名称与地址生成稳定的条目 ID，用于关联 servers.dat 与扩展元数据。</summary>
@@ -131,6 +163,8 @@ Public Module ModServerList
 
     ''' <summary>读取指定版本对应目录的 servers.dat，并合并该目录自己的启动器扩展元数据。</summary>
     Public Function ServerListLoad(Optional Instance As McInstance = Nothing) As ServerListStore
+        Dim Target = If(Instance, McInstanceSelected)
+        If Target IsNot Nothing AndAlso Target.IsBedrock Then Return BedrockServerListLoad(Target)
         Dim Meta = MetaLoad(Instance)
         Dim DatPath = ServerListDatPath(Instance)
         Dim Result As New ServerListStore With {.Version = Meta.Version, .AutoJoinId = Meta.AutoJoinId}
@@ -158,6 +192,11 @@ Public Module ModServerList
     ''' <summary>把服务器列表写回指定版本对应目录的 servers.dat，并保存该目录自己的扩展元数据。</summary>
     Public Sub ServerListSave(Data As ServerListStore, Optional Instance As McInstance = Nothing)
         If Data Is Nothing Then Return
+        Dim Target = If(Instance, McInstanceSelected)
+        If Target IsNot Nothing AndAlso Target.IsBedrock Then
+            BedrockServerListSave(Data, Target)
+            Return
+        End If
         For Each Item In Data.Servers
             If String.IsNullOrEmpty(Item.Id) Then Item.Id = ServerId(Item.Name, Item.Address)
         Next
@@ -181,6 +220,85 @@ Public Module ModServerList
         MetaSave(Data, Instance)
     End Sub
 
+    ''' <summary>读取基岩版 server_list.json，并与该版本对应的扩展元数据合并。</summary>
+    Public Function BedrockServerListLoad(Instance As McInstance) As ServerListStore
+        Dim Meta = MetaLoad(Instance)
+        Dim Result As New ServerListStore With {.Version = Meta.Version, .AutoJoinId = Meta.AutoJoinId}
+        Dim ListPath As String = BedrockServerListPath(Instance)
+        If FileUtils.Exists(ListPath) Then
+            Try
+                Dim Arr = JArray.Parse(FileUtils.ReadAsString(ListPath))
+                For Each Token In Arr
+                    Dim Obj = TryCast(Token, JObject)
+                    If Obj Is Nothing Then Continue For
+                    Dim Host As String = If(Obj("address")?.ToString(), "").Trim()
+                    If Host = "" Then Continue For
+                    Dim Port As Integer = Val(If(Obj("port")?.ToString(), "19132"))
+                    If Port <= 0 Then Port = 19132
+                    '兼容旧格式：address 直接写成 host:port
+                    If Host.Contains(":"c) Then
+                        Dim Parts = Host.Split(":"c)
+                        Host = Parts(0)
+                        If Parts.Length > 1 AndAlso Val(Parts(1)) > 0 Then Port = CInt(Val(Parts(1)))
+                    End If
+                    Dim Entry As New ServerEntry With {
+                        .Name = If(Obj("name")?.ToString(), Host),
+                        .Address = Host & ":" & Port,
+                        .Version = "基岩版"}
+                    Entry.Id = ServerId(Entry.Name, Entry.Address)
+                    Dim Extra = Meta.Servers.FirstOrDefault(Function(m) m.Id = Entry.Id)
+                    If Extra IsNot Nothing Then
+                        Entry.Version = Extra.Version
+                        Entry.Description = Extra.Description
+                    End If
+                    Result.Servers.Add(Entry)
+                Next
+            Catch ex As Exception
+                Logger.Warn(ex, "解析基岩版 server_list.json 失败：" & ListPath)
+            End Try
+        End If
+        Return Result
+    End Function
+
+    ''' <summary>把服务器列表写回基岩版 server_list.json 并保存扩展元数据。</summary>
+    Public Sub BedrockServerListSave(Data As ServerListStore, Instance As McInstance)
+        If Data Is Nothing OrElse Instance Is Nothing Then Return
+        For Each Item In Data.Servers
+            If String.IsNullOrEmpty(Item.Id) Then Item.Id = ServerId(Item.Name, Item.Address)
+        Next
+        Try
+            Dim ListPath As String = BedrockServerListPath(Instance)
+            DirectoryUtils.Create(IO.Path.GetDirectoryName(ListPath))
+            Dim Arr As New JArray()
+            For Each Item In Data.Servers
+                Dim Host As String = If(Item.Address, "").Trim()
+                Dim Port As Integer = 19132
+                If Host.Contains(":"c) Then
+                    Dim Parts = Host.Split(":"c)
+                    Host = Parts(0)
+                    If Parts.Length > 1 AndAlso Val(Parts(1)) > 0 Then Port = CInt(Val(Parts(1)))
+                End If
+                Arr.Add(New JObject From {
+                    {"name", If(Item.Name, Host)},
+                    {"address", Host},
+                    {"port", Port}})
+            Next
+            Dim Temp = ListPath & ".tmplist"
+            Try
+                IO.File.WriteAllText(Temp, Arr.ToString(Newtonsoft.Json.Formatting.Indented), New UTF8Encoding(False))
+                IO.File.Copy(Temp, ListPath, True)
+            Finally
+                Try
+                    If IO.File.Exists(Temp) Then IO.File.Delete(Temp)
+                Catch
+                End Try
+            End Try
+        Catch ex As Exception
+            Logger.Error(ex, "写入基岩版 server_list.json 失败")
+        End Try
+        MetaSave(Data, Instance)
+    End Sub
+
     ''' <summary>获取被设为「默认自动加入」的服务器地址；若未设置或已删除则返回空串。</summary>
     Public Function ServerAutoJoinAddress(Optional Instance As McInstance = Nothing) As String
         Dim Data = ServerListLoad(Instance)
@@ -191,7 +309,7 @@ Public Module ModServerList
     End Function
 
     ''' <summary>校验并规范化服务器地址，返回 Nothing 表示合法；否则返回错误说明。</summary>
-    Public Function ServerCheckAddress(Address As String, ByRef Normalized As String) As String
+    Public Function ServerCheckAddress(Address As String, ByRef Normalized As String, Optional DefaultPort As Integer = 25565) As String
         Normalized = If(Address, "").Trim()
         If Normalized = "" Then Return "请填写服务器地址！"
         '去掉常见协议头与结尾斜杠
@@ -215,7 +333,38 @@ Public Module ModServerList
             End If
         End If
         If Host = "" Then Return "请填写服务器 IP 或域名！"
+        If Not Normalized.Contains(":") Then Normalized = Host & ":" & DefaultPort
         Return Nothing
+    End Function
+
+    ''' <summary>用 RakNet UDP Unconnected Ping 检测基岩版服务器延迟；不可达返回 -1。</summary>
+    Public Function BedrockServerTryConnect(Address As String, Optional TimeoutMs As Integer = 2500) As Integer
+        Dim Host As String = Address
+        Dim Port As Integer = 19132
+        If Address.Contains(":"c) Then
+            Dim Parts = Address.Split(":"c)
+            Host = Parts(0)
+            If Parts.Length > 1 Then Integer.TryParse(Parts(1), Port)
+        End If
+        Dim Watch = Diagnostics.Stopwatch.StartNew()
+        Try
+            Using Client As New System.Net.Sockets.UdpClient()
+                Client.Client.ReceiveTimeout = TimeoutMs
+                Dim Packet As New List(Of Byte) From {&H1}
+                Dim TimeBytes = BitConverter.GetBytes(Watch.ElapsedMilliseconds)
+                Packet.AddRange(TimeBytes)
+                Packet.AddRange({&H0, &HFF, &HFF, &H0, &HFE, &HFE, &HFE, &HFE, &HFD, &HFD, &HFD, &HFD, &H12, &H34, &H56, &H78})
+                Packet.AddRange(BitConverter.GetBytes(123456789L))
+                Dim Data = Packet.ToArray()
+                Client.Send(Data, Data.Length, Host, Port)
+                Dim Remote As New System.Net.IPEndPoint(System.Net.IPAddress.Any, 0)
+                Client.Receive(Remote)
+                Watch.Stop()
+                Return CInt(Watch.ElapsedMilliseconds)
+            End Using
+        Catch ex As Exception
+            Return -1
+        End Try
     End Function
 
     ''' <summary>尝试 TCP 连接服务器以检测可达性，返回耗时毫秒；不可达返回 -1。</summary>

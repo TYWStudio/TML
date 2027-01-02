@@ -439,6 +439,7 @@ EndHint:
     Public FrmInstanceExport As PageInstanceExport
     Public FrmInstanceResPack As PageInstanceBedrockPack
     Public FrmInstanceBehPack As PageInstanceBedrockPack
+    Public FrmInstanceBedrockMod As PageInstanceBedrockMod
     Public FrmInstanceWorld As PageInstanceBedrockWorld
     Public FrmInstanceJavaWorld As PageInstanceJavaWorld
     Public FrmDownloadModify As PageDownloadModify

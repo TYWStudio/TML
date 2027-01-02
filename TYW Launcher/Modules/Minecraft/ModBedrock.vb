@@ -101,6 +101,20 @@ Public Module ModBedrock
         Return BedrockInstanceFolder(Entry) & "bedrock\"
     End Function
 
+    ''' <summary>
+    ''' 基岩版游戏本体的解压目录，严格限制在该版本的 bedrock\game\ 下，多个版本互不覆盖。
+    ''' </summary>
+    Public Function BedrockGameFolder(Entry As BedrockVersionEntry) As String
+        Return BedrockPackageFolder(Entry) & "game\"
+    End Function
+
+    ''' <summary>版本列表的本地缓存文件，网络不稳定时也能显示版本。</summary>
+    Private ReadOnly Property VersionCachePath As String
+        Get
+            Return Paths.AppDataThenName & "BedrockVersionCache.json"
+        End Get
+    End Property
+
 #End Region
 
 #Region "版本列表"
@@ -121,16 +135,86 @@ Public Module ModBedrock
     ''' 失败时抛出异常。
     ''' </summary>
     Public Function BedrockVersionListLoad(Optional Force As Boolean = False) As List(Of BedrockVersionEntry)
-        If Not Force AndAlso VersionList IsNot Nothing AndAlso (DateTime.Now - VersionListTime).TotalMinutes < 10 Then
+        If Not Force AndAlso VersionList IsNot Nothing AndAlso VersionList.Count > 0 AndAlso
+           (DateTime.Now - VersionListTime).TotalMinutes < 10 Then
             Return VersionList
         End If
-        Dim JsonText = NetRequestByClientRetry(BedrockListUrl, RequireJson:=True)
+        Dim JsonText As String = ""
+        Dim FromCache As Boolean = False
+        For Attempt = 1 To 3
+            Try
+                JsonText = NetRequestByClientRetry(BedrockListUrl, RequireJson:=True)
+                If Not String.IsNullOrWhiteSpace(JsonText) Then Exit For
+            Catch ex As Exception
+                Logger.Warn(ex, $"第 {Attempt} 次获取基岩版版本列表失败")
+                If Attempt < 3 Then Thread.Sleep(600 * Attempt)
+            End Try
+        Next
+        If String.IsNullOrWhiteSpace(JsonText) Then
+            '网络不稳定时退回本地缓存，避免页面空白
+            Try
+                If FileUtils.Exists(VersionCachePath) Then
+                    JsonText = FileUtils.ReadAsString(VersionCachePath)
+                    FromCache = Not String.IsNullOrWhiteSpace(JsonText)
+                    If FromCache Then Logger.Info("[Bedrock] 网络不可用，改用本地缓存的版本列表")
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "读取基岩版版本列表缓存失败")
+            End Try
+        End If
+        If String.IsNullOrWhiteSpace(JsonText) Then
+            Throw New WebException("无法获取基岩版版本列表，请检查网络后点击刷新重试")
+        End If
+        Dim Result As List(Of BedrockVersionEntry) = Nothing
+        Try
+            Result = BedrockParseVersionJson(JsonText)
+        Catch ex As Exception
+            Logger.Warn(ex, "解析基岩版版本列表失败")
+            Result = Nothing
+        End Try
+        If Result Is Nothing OrElse Result.Count = 0 Then
+            '线上 JSON 结构变化或残缺时尝试缓存
+            Try
+                If FileUtils.Exists(VersionCachePath) Then
+                    Dim Cached = BedrockParseVersionJson(FileUtils.ReadAsString(VersionCachePath))
+                    If Cached.Count > 0 Then
+                        Logger.Info("[Bedrock] 线上数据暂不可用，改用本地缓存的版本列表")
+                        Return BedrockVersionListSet(Cached, True)
+                    End If
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "解析基岩版版本列表缓存失败")
+            End Try
+            Throw New Exception("基岩版版本列表暂时不可用，请稍后刷新重试")
+        End If
+        If Not FromCache Then
+            Try
+                DirectoryUtils.Create(Paths.AppDataThenName)
+                FileUtils.Write(VersionCachePath, JsonText)
+            Catch ex As Exception
+                Logger.Warn(ex, "保存基岩版版本列表缓存失败")
+            End Try
+        End If
+        Return BedrockVersionListSet(Result, FromCache)
+    End Function
+
+    Private Function BedrockVersionListSet(List As List(Of BedrockVersionEntry), UseCache As Boolean) As List(Of BedrockVersionEntry)
+        VersionList = List
+        VersionListTime = If(UseCache, New DateTime(0), DateTime.Now) '缓存不阻塞后续联网刷新
+        Logger.Info($"[Bedrock] 版本列表加载完成，共 {List.Count} 个版本" & If(UseCache, "（缓存）", ""))
+        Return List
+    End Function
+
+    ''' <summary>把 mcappx 的 JSON 解析为版本条目；单个条目损坏不影响其它版本。</summary>
+    Private Function BedrockParseVersionJson(JsonText As String) As List(Of BedrockVersionEntry)
         Dim Json As JObject = JObject.Parse(JsonText)
-        Dim Data As JObject = If(Json("From_mcappx.com"), Json)
+        Dim Data As JObject = TryCast(If(Json("From_mcappx.com"), Json), JObject)
+        If Data Is Nothing Then Data = Json
         Dim Result As New List(Of BedrockVersionEntry)
         For Each Prop As JProperty In Data.Properties()
             Try
-                Dim Ver As JObject = Prop.Value
+                Dim Ver As JObject = TryCast(Prop.Value, JObject)
+                If Ver Is Nothing Then Continue For
                 Dim Entry As New BedrockVersionEntry With {
                     .Version = Prop.Name,
                     .Type = If(Ver("Type")?.ToString(), ""),
@@ -146,7 +230,7 @@ Public Module ModBedrock
                     Dim Arch As String = If(Var("Arch")?.ToString(), "")
                     Dim Status As Integer = Val(If(Var("ArchivalStatus")?.ToString(), "0"))
                     Dim Metas As JArray = TryCast(Var("MetaData"), JArray)
-                    If Arch = "" OrElse Metas Is Nothing OrElse Status < 2 Then Continue For
+                    If Arch = "" OrElse Metas Is Nothing OrElse Status < 1 Then Continue For
                     'UWP 条目的 MetaData 为 Update ID（GUID），GDK 条目为直链 URL
                     Dim UpdateIdOrUrl As String = Nothing
                     For Each Meta As JToken In Metas
@@ -167,14 +251,10 @@ Public Module ModBedrock
                 Next
                 If Entry.Variations.Any Then Result.Add(Entry)
             Catch ex As Exception
-                Logger.Error(ex, "解析基岩版版本条目失败（" & Prop.Name & "）")
+                Logger.Warn(ex, "解析基岩版版本条目失败（" & Prop.Name & "）")
             End Try
         Next
-        Result = SortByReleaseDate(Result)
-        VersionList = Result
-        VersionListTime = DateTime.Now
-        Logger.Info($"[Bedrock] 版本列表加载完成，共 {Result.Count} 个 UWP 版本")
-        Return Result
+        Return SortByReleaseDate(Result)
     End Function
 
     Private Function SortByReleaseDate(List As List(Of BedrockVersionEntry)) As List(Of BedrockVersionEntry)
@@ -325,6 +405,131 @@ Public Module ModBedrock
 
 #End Region
 
+#Region "版本目录解包安装"
+
+    ''' <summary>
+    ''' 把安装包解压到指定版本自己的目录（如 D:\mc\.minecraft\versions\基岩版 1.21.114\bedrock\game\）。
+    ''' .appx/.msix/.zip 直接按 ZIP 解压；.msixvc 尝试调用本机可用的解包工具。
+    ''' 返回 True 表示已得到含 AppxManifest.xml 的解包目录。必须在工作线程调用。
+    ''' </summary>
+    Public Function BedrockUnpackPackage(PackagePath As String, TargetFolder As String) As Boolean
+        If Not FileUtils.Exists(PackagePath) Then Return False
+        Dim Ext As String = IO.Path.GetExtension(PackagePath).ToLowerInvariant()
+        Dim Temp As String = PathUtils.AddSlashSuffix(TargetFolder).TrimEnd("\"c) & "_unpack_tmp"
+        Try
+            If Directory.Exists(Temp) Then Directory.Delete(Temp, True)
+            Directory.CreateDirectory(Temp)
+            Select Case Ext
+                Case ".appx", ".msix", ".zip", ".appxbundle", ".msixbundle"
+                    IO.Compression.ZipFile.ExtractToDirectory(PackagePath, Temp)
+                Case ".msixvc"
+                    If Not BedrockUnpackMsixvc(PackagePath, Temp) Then Return False
+                Case Else
+                    Return False
+            End Select
+            '有些包内多套了一层根目录，剥掉后把游戏本体放到版本目录的 game 下
+            Dim Root As String = Temp
+            If Not BedrockGdkLooksUnpacked(Root) Then
+                For Each SubDir In Directory.GetDirectories(Temp)
+                    If BedrockGdkLooksUnpacked(SubDir) Then
+                        Root = SubDir
+                        Exit For
+                    End If
+                Next
+            End If
+            If Not BedrockGdkLooksUnpacked(Root) Then Return False
+            Directory.CreateDirectory(TargetFolder)
+            For Each FilePath In Directory.GetFiles(Root)
+                Dim Dest = PathUtils.AddSlashSuffix(TargetFolder) & IO.Path.GetFileName(FilePath)
+                IO.File.Copy(FilePath, Dest, True)
+            Next
+            For Each SubDir In Directory.GetDirectories(Root)
+                Dim Dest = PathUtils.AddSlashSuffix(TargetFolder) & IO.Path.GetFileName(SubDir.TrimEnd("\"c))
+                BedrockCopyFolder(SubDir, Dest)
+            Next
+            Logger.Info($"[Bedrock] 已把安装包解压到版本目录：{TargetFolder}")
+            Return True
+        Catch ex As Exception
+            Logger.Warn(ex, "解压基岩版安装包失败：" & PackagePath)
+            Return False
+        Finally
+            Try
+                If Directory.Exists(Temp) Then Directory.Delete(Temp, True)
+            Catch
+            End Try
+        End Try
+    End Function
+
+    ''' <summary>MSIXVC 不是标准 ZIP，若本机装有可用的解包工具则调用它解压。</summary>
+    Private Function BedrockUnpackMsixvc(PackagePath As String, TargetFolder As String) As Boolean
+        Dim Candidates As New List(Of String)
+        For Each Name In {"7z.exe", "MsixvcTool.exe", "wdapp.exe"}
+            Try
+                Candidates.Add(IO.Path.Combine(IO.Path.GetDirectoryName(PathExe), Name))
+            Catch
+            End Try
+            Candidates.Add("C:\Program Files\7-Zip\" & Name)
+            Candidates.Add("C:\Program Files (x86)\7-Zip\" & Name)
+        Next
+        For Each Tool In Candidates.Distinct()
+            If Not FileUtils.Exists(Tool) Then Continue For
+            Dim FileName As String = IO.Path.GetFileName(Tool).ToLowerInvariant()
+            Dim Args As String = ""
+            If FileName = "7z.exe" Then
+                Args = $"x -y -o""{TargetFolder}"" ""{PackagePath}"""
+            ElseIf FileName = "wdapp.exe" Then
+                Args = $"/unpack ""{PackagePath}"" ""{TargetFolder}"""
+            Else
+                Args = $"unpack ""{PackagePath}"" ""{TargetFolder}"""
+            End If
+            Try
+                Dim Output As String = ""
+                Dim Code As Integer = RunPowerShellScript(
+                    "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " &
+                    "$p = Start-Process -FilePath '" & Tool.Replace("'", "''") & "' -ArgumentList '" & Args.Replace("'", "''") &
+                    "' -Wait -NoNewWindow -PassThru; exit $p.ExitCode", 600000, Output)
+                If Code = 0 AndAlso BedrockGdkLooksUnpacked(TargetFolder) Then Return True
+            Catch ex As Exception
+                Logger.Warn(ex, "调用解包工具失败：" & Tool)
+            End Try
+        Next
+        Return False
+    End Function
+
+    ''' <summary>检查版本目录是否已经解压出游戏本体。</summary>
+    Public Function BedrockGameUnpacked(Folder As String) As Boolean
+        Return BedrockGdkLooksUnpacked(PathUtils.AddSlashSuffix(Folder) & "bedrock\game\")
+    End Function
+
+    ''' <summary>
+    ''' 优先把安装包解压到该版本自己的 bedrock\game\ 目录并就地注册（避免多版本互相覆盖、避免系统全局安装）；
+    ''' 无解包条件（例如 .msixvc 且本机没有解包工具，或未开开发者模式）时退回系统部署器安装。
+    ''' 必须在工作线程调用。返回 "unpacked" 或 "system"。
+    ''' </summary>
+    Public Function BedrockInstallLocalPackage(Entry As BedrockVersionEntry, PackagePath As String, IsGdk As Boolean) As String
+        Dim GameFolder As String = BedrockGameFolder(Entry)
+        Try
+            If BedrockUnpackPackage(PackagePath, GameFolder) Then
+                If BedrockDevModeEnabled() Then
+                    Dim Pkg = BedrockGdkRegisterFolder(GameFolder)
+                    Logger.Info($"[Bedrock] 版本目录就地安装完成：{Pkg.Display}（{GameFolder}）")
+                    Return "unpacked"
+                End If
+                Logger.Info("[Bedrock] 已解压到版本目录，但未开开发者模式，改为系统安装以便正常启动")
+            End If
+        Catch ex As Exception
+            Logger.Warn(ex, "版本目录就地安装失败，改为系统安装")
+        End Try
+        If IsGdk Then
+            BedrockInstallGdkPackage(PackagePath)
+        Else
+            BedrockInstallAppx(PackagePath)
+        End If
+        Return "system"
+    End Function
+
+#End Region
+
 #Region "公共下载安装流程"
 
     ''' <summary>正在下载安装的版本号（跨页面共享防重复），Nothing 表示空闲。</summary>
@@ -381,24 +586,14 @@ Public Module ModBedrock
                 New LoaderDownload("下载基岩版安装包 " & Entry.Version,
                                    New List(Of NetFile) From {New NetFile({Url}, LocalPath, Checker)}) With {.ProgressWeight = 20}
             }
-            If Not IsGdk Then
-                Dim InstallWorker As New RedoableWorker(
-                    Sub(c, p)
-                        p.Set(0.2)
-                        BedrockInstallAppx(LocalPath)
-                        p.Set(0.95)
-                    End Sub)
-                SubLoaders.Add(New LoaderWorker("安装基岩版 " & Entry.Version, InstallWorker) With {.ProgressWeight = 5})
-            Else
-                'GDK 安装包（MSIXVC）同样可以交给系统部署器安装
-                Dim GdkInstallWorker As New RedoableWorker(
-                    Sub(c, p)
-                        p.Set(0.1)
-                        BedrockInstallGdkPackage(LocalPath)
-                        p.Set(0.95)
-                    End Sub)
-                SubLoaders.Add(New LoaderWorker("安装 GDK 版基岩版 " & Entry.Version, GdkInstallWorker) With {.ProgressWeight = 5})
-            End If
+            Dim InstallMode As String = "system"
+            Dim InstallWorker As New RedoableWorker(
+                Sub(c, p)
+                    p.Set(0.1)
+                    InstallMode = BedrockInstallLocalPackage(Entry, LocalPath, IsGdk)
+                    p.Set(0.95)
+                End Sub)
+            SubLoaders.Add(New LoaderWorker("安装基岩版 " & Entry.Version, InstallWorker) With {.ProgressWeight = 5})
             Dim Loader As New LoaderCombo(Of String)("安装基岩版 " & Entry.Version, SubLoaders)
             Loader.Start(Entry.Version)
             LoaderTaskbarAdd(Loader)
@@ -406,7 +601,7 @@ Public Module ModBedrock
             Loader.WaitForExit()
 
             '写入版本记录：与 Java 版一样放在 versions\版本名\ 下
-            BedrockInstanceWrite(Entry, Arch, LocalPath)
+            BedrockInstanceWrite(Entry, Arch, LocalPath, InstallMode)
 
             If IsGdk Then
                 '安装已经在任务里完成，这里只补运行依赖并提示
@@ -458,7 +653,7 @@ Public Module ModBedrock
     ''' 在 versions\版本名\ 下创建与 Java 版结构一致的版本记录，使基岩版出现在版本列表中。
     ''' 该记录只是一个标记，游戏本体由系统 Appx 提供。必须在工作线程调用。
     ''' </summary>
-    Public Sub BedrockInstanceWrite(Entry As BedrockVersionEntry, Arch As String, PkgPath As String)
+    Public Sub BedrockInstanceWrite(Entry As BedrockVersionEntry, Arch As String, PkgPath As String, Optional InstallMode As String = "system")
         Dim Folder As String = BedrockInstanceFolder(Entry)
         Directory.CreateDirectory(Folder)
         Directory.CreateDirectory(Folder & "TYW Launcher\")
@@ -481,7 +676,8 @@ Public Module ModBedrock
             {"bedrockVersion", Entry.Version},
             {"bedrockBuildType", If(Entry.BuildType = "", "UWP", Entry.BuildType)},
             {"bedrockArch", Arch},
-            {"bedrockPackage", PkgRelative}
+            {"bedrockPackage", PkgRelative},
+            {"bedrockInstallMode", If(InstallMode = "", "system", InstallMode)}
         }
         Dim JsonPath As String = Folder & BedrockInstanceName(Entry) & ".json"
         Try
@@ -1035,8 +1231,8 @@ Public Module ModBedrock
                 "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); $ErrorActionPreference='SilentlyContinue'; " &
                 "Get-AppxPackage | Where-Object { $_.Name -eq '" & GdkRetailName & "' -or $_.Name -eq '" & GdkPreviewName & "' } | ForEach-Object { " &
                 "$m = Get-AppxPackageManifest $_.PackageFullName; " &
-                "$app = $m.Package.Applications.Application; " &
-                "$id = $app.Id; if ($id -is [array]) { $id = $id[0] }; " &
+                "$apps = @($m.Package.Applications.Application); " &
+                "$id = if ($apps.Count -gt 0 -and $apps[0].Id) { $apps[0].Id } else { 'App' }; " &
                 "[Console]::Write($_.Name + '|' + $_.PackageFullName + '|' + $_.PackageFamilyName + '|' + [string]$_.Version + '|' + $_.InstallLocation + '|' + $_.PackageFamilyName + '!' + $id + '@@') }"
             '控制台会把过长的行折成多行，这里用 @@ 作记录分隔符，先去掉换行再解析
             Dim Raw As String = RunPowerShellRead(Script, 30000)
@@ -1168,11 +1364,47 @@ Public Module ModBedrock
         Return Files.OrderByDescending(Function(f) New IO.FileInfo(f).Length).First()
     End Function
 
-    ''' <summary>启动一个已注册的 GDK 版基岩版。</summary>
+    ''' <summary>检查 Microsoft GameInput 是否已安装（GDK 版基岩版必需）。</summary>
+    Public Function BedrockGamingInputVersion() As String
+        Try
+            Return RunPowerShellRead("(Get-AppxPackage -Name 'Microsoft.GameInput').Version", 15000)
+        Catch ex As Exception
+            Logger.Warn(ex, "查询 GameInput 失败")
+            Return ""
+        End Try
+    End Function
+
+    ''' <summary>确保 GDK 版运行依赖（Gaming Services + GameInput）就绪，不阻塞启动。</summary>
+    Public Sub BedrockEnsureGdkRuntime()
+        Dim DepReady As Boolean = BedrockEnsureGamingServices()
+        If BedrockGamingInputVersion() = "" Then
+            Logger.Info("[Bedrock] 未找到 Microsoft GameInput，打开商店页面")
+            Try
+                StartProcess("explorer.exe", "ms-windows-store://search/?query=Microsoft%20GameInput")
+            Catch ex As Exception
+                Logger.Warn(ex, "打开 GameInput 商店页面失败")
+            End Try
+            DepReady = False
+        End If
+        If Not DepReady Then Logger.Warn("[Bedrock] GDK 运行依赖可能不完整")
+    End Sub
+
+    ''' <summary>启动一个已注册的 GDK 版基岩版。explorer 激活失败时自动改用 PowerShell 启动。</summary>
     Public Sub BedrockGdkLaunchPkg(Pkg As BedrockGdkPackage)
-        Dim Target As String = If(String.IsNullOrEmpty(Pkg.Aumid), Pkg.FamilyName & "!App", Pkg.Aumid)
-        Logger.Info($"[Bedrock] 启动 GDK 版：{Pkg.Display}（{Target}）")
-        StartProcess("explorer.exe", "shell:AppsFolder\" & Target)
+        If Pkg Is Nothing Then Throw New ArgumentNullException(NameOf(Pkg))
+        Dim Target As String = If(String.IsNullOrEmpty(Pkg.Aumid) OrElse Pkg.Aumid.EndsWith("!"), Pkg.FamilyName & "!App", Pkg.Aumid)
+        Logger.Info($"[Bedrock] 启动 GDK 版：{Pkg.Display}（{Target}，安装位置 {Pkg.InstallLocation}）")
+        Try
+            StartProcess("explorer.exe", "shell:AppsFolder\" & Target)
+            Return
+        Catch ex As Exception
+            Logger.Warn(ex, "explorer 激活 GDK 包失败，尝试 PowerShell 激活")
+        End Try
+        Dim Output As String = ""
+        Dim Code As Integer = RunPowerShellScript(
+            "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false); " &
+            "Start-Process -FilePath 'shell:AppsFolder\" & Target.Replace("'", "''") & "'; exit 0", 30000, Output)
+        If Code <> 0 Then Throw New Exception("启动 GDK 版失败：" & Output)
     End Sub
 
     ''' <summary>
