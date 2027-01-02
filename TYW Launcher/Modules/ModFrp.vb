@@ -505,7 +505,7 @@ Public Module ModFrp
 
     Private Function FrpQuote(Text As String) As String
         If Text Is Nothing Then Return ""
-        Dim Q = ChrW(34)
+        Dim Q As String = ChrW(34)
         If Text.Contains(" ") OrElse Text.Contains(Q) Then Return Q & Text.Replace(Q, Q & Q) & Q
         Return Text
     End Function
