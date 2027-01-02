@@ -1066,8 +1066,11 @@ NotSupportRange:
                 '创建缓存文件
                 If IsNoSplit Then
                     Th.Temp = Nothing
-                    Cache = New MemoryStream
-                    ResultStream = Cache
+                    SyncLock LockChain
+                        Cache?.Dispose()
+                        Cache = New MemoryStream
+                        ResultStream = Cache
+                    End SyncLock
                 Else
                     Th.Temp = $"{PathTemp}Download\{Uuid}_{Th.Uuid}_{RandomInteger(0, 999999)}.tmp"
                     ResultStream = FileUtils.CreateAsStream(Th.Temp)
@@ -1234,8 +1237,9 @@ SourceBreak:
         End Sub
         Private Sub Reset()
             FileSize = -2
-            Cache?.Dispose() : Cache = Nothing
+            '缓存与线程链必须在同一把锁内清空，避免与 Merge 并发时读到 Nothing（#偶发 NullReferenceException）
             SyncLock LockChain
+                Cache?.Dispose() : Cache = Nothing
                 Threads = Nothing
             End SyncLock
             Interlocked.Add(NetManager.DownloadDone, -DownloadDone)
@@ -1258,8 +1262,11 @@ SourceBreak:
                 End If
             End SyncLock
             Dim RetryCount As Integer = 0
+            Dim WillRetry As Boolean = False
             Try
 Retry:
+                WillRetry = False
+                If State > NetState.Merging Then Return '合并期间已被中断，缓存或线程链可能已被 Reset 清空
                 '创建文件夹
                 DirectoryUtils.Create(PathUtils.RemoveLastPart(LocalPath))
                 FileUtils.Delete(LocalPath)
@@ -1267,8 +1274,11 @@ Retry:
                     '合并文件
                     If IsNoSplit Then
                         '仅有一个线程，从内存中输出
+                        If Cache Is Nothing Then Throw New Exception("下载缓存已丢失，无法合并文件。")
                         Logger.Trace(Function() $"{LocalName}：下载结束，从内存输出文件")
                         FileUtils.Write(LocalPath, Cache)
+                    ElseIf Threads Is Nothing Then
+                        Throw New Exception("下载线程数据已丢失，无法合并文件。")
                     ElseIf Threads.DownloadDone = DownloadDone AndAlso Threads.Temp IsNot Nothing Then
                         '仅有一个文件，直接复制
                         Logger.Trace(Function() $"{LocalName}：下载结束，仅有一个文件，无需合并")
@@ -1300,13 +1310,15 @@ Retry:
                     End If
                     If CheckResult IsNot Nothing Then
                         Logger.Info($"{LocalName} 文件校验失败，下载线程细节：")
-                        For Each T As NetThread In Threads
-                            Logger.Info($"- {T.Uuid}#，状态 {T.State}，范围 {T.DownloadStart}~{T.DownloadEnd}，已下载 {T.DownloadDone}，未下载 {T.DownloadUndone}")
-                        Next
+                        If Threads IsNot Nothing Then
+                            For Each T As NetThread In Threads
+                                Logger.Info($"- {T.Uuid}#，状态 {T.State}，范围 {T.DownloadStart}~{T.DownloadEnd}，已下载 {T.DownloadDone}，未下载 {T.DownloadUndone}")
+                            Next
+                        End If
                         Throw New Exception(CheckResult)
                     End If
                     '后处理
-                    If Not IsNoSplit Then
+                    If Not IsNoSplit AndAlso Threads IsNot Nothing Then
                         For Each Thread As NetThread In Threads
                             If Thread.Temp IsNot Nothing Then FileUtils.Delete(Thread.Temp)
                         Next
@@ -1320,6 +1332,7 @@ Retry:
                 '重新尝试合并
                 If RetryCount < 3 Then
                     Threading.Thread.Sleep(500 * RetryCount)
+                    WillRetry = True '重试期间不能释放 Cache，否则第二次输出会拿到已释放的流
                     GoTo Retry
                 End If
                 '失败，禁用当前下载源并重启下载
@@ -1330,7 +1343,11 @@ Retry:
                 End Try
                 SourceFail(Th, ex, True)
             Finally
-                Cache?.Dispose()
+                If Not WillRetry Then
+                    SyncLock LockChain
+                        Cache?.Dispose() : Cache = Nothing
+                    End SyncLock
+                End If
             End Try
         End Sub
         ''' <summary>

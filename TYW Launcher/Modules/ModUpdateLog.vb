@@ -7,6 +7,16 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 299 '1.1.73 正式版
+                Return ("1.1.73", New String() {
+                    "修复启动器更新下载偶发「未将对象引用设置到对象的实例」（NetFile.Merge）：合并线程与下载重置改为同一锁保护，缓存与线程链为空时给出明确错误并自动重试，不再直接崩溃",
+                    "修复合并重试时提前释放内存缓存导致二次输出失败的问题"})
+            Case 300 '1.1.73 快照版
+                Return ("1.1.73 快照版", New String() {
+                    "与正式版同步：启动器更新下载合并阶段空引用竞态修复"})
+            Case 301 '1.1.73 内测版
+                Return ("1.1.73 内测版", New String() {
+                    "与正式版同源：验证多线程下载合并稳定性"})
             Case 296 '1.1.72 正式版
                 Return ("1.1.72", New String() {
                     "修复 VoxLink 联机中文报错乱码与「CLI 未返回结果：无输出」：VoxLink CLI 的 UTF-8 输出改为按 UTF-8 解码，失败时展示具体错误与输出片段",
