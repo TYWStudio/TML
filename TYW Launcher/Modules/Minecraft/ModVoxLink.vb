@@ -302,16 +302,27 @@ Module ModVoxLink
         End Using
     End Function
 
-    ''' <summary>拉取 VoxLink 公开大厅房间列表。</summary>
+    ''' <summary>拉取 VoxLink 公开大厅房间列表（第一页）。</summary>
     Public Function VoxFetchLobby() As List(Of JObject)
-        Dim Result = VoxRunOnce("lobby list --page 1 --size 30")
+        Dim Total As Integer = 0
+        Return VoxFetchLobby(1, 8, Total)
+    End Function
+
+    ''' <summary>拉取 VoxLink 公开大厅指定页的房间列表，并回传大厅房间总数。</summary>
+    Public Function VoxFetchLobby(Page As Integer, Size As Integer, ByRef Total As Integer) As List(Of JObject)
+        If Page < 1 Then Page = 1
+        If Size < 1 Then Size = 8
+        Dim Result = VoxRunOnce("lobby list --page " & Page & " --size " & Size)
         Dim List As New List(Of JObject)()
+        Total = 0
         If Result Is Nothing OrElse Not CBool(Result("ok")) Then
             Throw New Exception(JStr(Result, "message"))
         End If
         Dim Data = Result("data")
         If TypeOf Data Is JObject Then
-            Dim Rooms = CType(Data, JObject)("rooms")
+            Dim DataObj = CType(Data, JObject)
+            If DataObj("total") IsNot Nothing Then Integer.TryParse(DataObj("total").ToString(), Total)
+            Dim Rooms = DataObj("rooms")
             If TypeOf Rooms Is JArray Then
                 For Each Item In CType(Rooms, JArray)
                     If TypeOf Item Is JObject Then List.Add(CType(Item, JObject))
@@ -347,6 +358,9 @@ Module ModVoxLink
         Dim Notify As Action = Sub()
                                    If OnUpdate IsNot Nothing Then OnUpdate(State)
                                End Sub
+        '「选择节点」长时间停留时给出一次可操作的提示，避免界面看起来像卡死
+        Dim NodeWaitStart As DateTime = DateTime.MinValue
+        Dim NodeHintShown As Boolean = False
 
         RunInNewThread(Sub()
                            Try
@@ -381,12 +395,28 @@ Module ModVoxLink
                                                    State.Detail = JStr(Obj, "detail")
                                                    If State.Status = "success" AndAlso State.Address <> "" Then
                                                        State.AppendLog("连接成功：" & State.Address & "（" & State.Phase & "）")
+                                                       NodeWaitStart = DateTime.MinValue
+                                                       NodeHintShown = False
                                                    Else
                                                        State.AppendLog("连接状态：" & State.Status & " / " & State.Phase)
+                                                       Dim PhaseText = State.Phase & " " & State.Detail
+                                                       Dim IsChoosingNode = PhaseText.Contains("选择节点") OrElse PhaseText.Contains("中继") OrElse
+                                                           PhaseText.ToLowerInvariant.Contains("select") OrElse PhaseText.ToLowerInvariant.Contains("relay")
+                                                       If IsChoosingNode Then
+                                                           If NodeWaitStart = DateTime.MinValue Then NodeWaitStart = DateTime.Now
+                                                       Else
+                                                           NodeWaitStart = DateTime.MinValue
+                                                           NodeHintShown = False
+                                                       End If
                                                    End If
                                                Case "net:log"
                                                    State.AppendLog(JStr(Obj, "msg"))
                                            End Select
+                                           If NodeWaitStart <> DateTime.MinValue AndAlso Not NodeHintShown AndAlso
+                                               (DateTime.Now - NodeWaitStart).TotalSeconds >= 25 Then
+                                               NodeHintShown = True
+                                               State.AppendLog("VoxLink 正在自动选择打洞/中继节点（官方中继节点较少，网络受限时可能等待较久）。若一直停在这一步，可点「断开会话」后重试，或点「打开图形界面」检查中继状态。")
+                                           End If
                                            Notify()
                                            ElseIf Obj("ok") IsNot Nothing Then
                                                If Not CBool(Obj("ok")) Then

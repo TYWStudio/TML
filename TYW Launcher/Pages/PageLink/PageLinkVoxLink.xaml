@@ -41,6 +41,14 @@
                         <local:MyTextBox x:Name="TextPort" Grid.Column="1" Height="28" Text="25565" HintText="1024–65535" />
                         <CheckBox x:Name="CheckPublic" Grid.Column="2" Content="在大厅公开房间" VerticalAlignment="Center" IsChecked="True" Margin="12,0,0,0" />
                     </Grid>
+                    <Grid Margin="0,0,0,10" Height="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="房间密码" VerticalAlignment="Center" />
+                        <PasswordBox x:Name="TextCreatePassword" Grid.Column="1" Height="28" VerticalContentAlignment="Center" />
+                    </Grid>
                     <local:MyButton x:Name="BtnCreate" MinWidth="130" Text="创建房间" Padding="13,0" HorizontalAlignment="Left" ColorType="Highlight" />
                 </StackPanel>
             </local:MyCard>
@@ -61,6 +69,16 @@
                             <ComboBoxItem Content="apply · 自动下载模组" />
                             <ComboBoxItem Content="off · 不检查模组" />
                         </ComboBox>
+                    </Grid>
+                    <Grid Margin="0,0,0,10" Height="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="房间密码" VerticalAlignment="Center" />
+                        <PasswordBox x:Name="TextJoinPassword" Grid.Column="1" Height="28" VerticalContentAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="仅加入设有密码的房间时需要填写" VerticalAlignment="Center" Opacity="0.6" FontSize="11" Margin="12,0,0,0" />
                     </Grid>
                     <local:MyButton x:Name="BtnJoin" MinWidth="130" Text="加入房间" Padding="13,0" HorizontalAlignment="Left" ColorType="Highlight" />
                 </StackPanel>
@@ -99,8 +117,18 @@
             <local:MyCard Margin="0,0,0,15" Title="公开大厅">
                 <StackPanel Margin="20,44,18,20">
                     <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.75" Margin="0,0,0,10"
-                               Text="大厅显示 VoxLink 与 Happy Link 的公开房间，点击「加入」自动填入房间码。" />
+                               Text="大厅显示 VoxLink 与 Happy Link 的公开房间，点击「加入」自动填入房间码；带「需密码」标记的房间需要先在上方填写房间密码。" />
                     <StackPanel Name="PanLobby" />
+                    <Grid Name="PanLobbyPager" Margin="0,10,0,0" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyButton x:Name="BtnLobbyPrev" Text="上一页" MinWidth="90" Height="30" Padding="10,0" />
+                        <TextBlock x:Name="LabLobbyPage" Grid.Column="1" Text="" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" Opacity="0.75" />
+                        <local:MyButton x:Name="BtnLobbyNext" Text="下一页" Grid.Column="2" MinWidth="90" Height="30" Padding="10,0" />
+                    </Grid>
                 </StackPanel>
             </local:MyCard>
         </StackPanel>

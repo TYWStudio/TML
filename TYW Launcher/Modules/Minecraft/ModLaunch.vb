@@ -1965,10 +1965,35 @@ NextInstance:
             '1.11 ~ 12：zh_cn 时正常，zh_CN 时虽然显示了中文但语言设置会错误地显示选择英文
             '1.13+    ：zh_cn 时正常，zh_CN 时自动切换为英文
             Dim CurrentLang As String = ReadIni(SetupFileAddress, "lang", "none")
-            '★ 「自动设置游戏语言」勾选时跟随启动器当前语言（中文→zh_cn、English→en_us、日本語→ja_jp…），
-            '  而非固定中文；未勾选时保持原有的 en_us 行为。
+            '★ 「游戏语言」下拉框：0=不自动设置，1=跟随启动器语言，2+=自动设置为指定语言（见 PageSetupSystem）。
+            '  兼容旧版 ToolHelpChinese 勾选：未配置新设置时，勾选按跟随启动器处理，未勾选按不自动设置处理。
+            Dim LangMode As Integer = 1
+            Try
+                If Not Settings.HasSaved("ToolHelpLang") Then
+                    LangMode = If(Settings.Get(Of Boolean)("ToolHelpChinese"), 1, 0)
+                Else
+                    LangMode = Convert.ToInt32(Settings.Get("ToolHelpLang"))
+                End If
+            Catch
+                LangMode = 1
+            End Try
+            Dim TargetLang As String = "en_us"
+            Select Case LangMode
+                Case 0
+                    '不自动设置：保留 options.txt 原语言；无记录时回退到英文默认
+                    TargetLang = If(CurrentLang = "none" OrElse CurrentLang = "", "en_us", CurrentLang.Lower)
+                Case 1
+                    TargetLang = ModLang.GameLang
+                Case Else
+                    Dim LangIdx As Integer = LangMode - 2
+                    If LangIdx >= 0 AndAlso LangIdx < ModLang.Languages.Count Then
+                        TargetLang = ModLang.Languages(LangIdx).GameLang
+                    Else
+                        TargetLang = ModLang.GameLang
+                    End If
+            End Select
             Dim RequiredLang As String = If(CurrentLang = "none" OrElse Not DirectoryUtils.Exists(McInstanceSelected.PathIndie & "saves"), '#3844，整合包可能已经自带了 options.txt
-                If(Settings.Get(Of Boolean)("ToolHelpChinese"), ModLang.GameLang, "en_us"), CurrentLang.Lower)
+                TargetLang, CurrentLang.Lower)
             If Not McInstanceSelected.Version.Valid OrElse McInstanceSelected.Version.Vanilla.Major <= 10 Then
                 '将最后两位改为大写，前面的部分保留
                 RequiredLang = RequiredLang.Substring(0, RequiredLang.Length - 2) & RequiredLang.Substring(RequiredLang.Length - 2).Upper

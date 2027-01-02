@@ -178,9 +178,19 @@ Public Module ModLang
             SaveLanguageIndex(Convert.ToInt32(Value))
         Catch ex As Exception
         End Try
+        ScheduleTranslate()
+    End Sub
+
+    ''' <summary>安排一次后台整窗重翻：连续快速切换时记下待处理请求，绝不丢掉最后一次语言。</summary>
+    Private PendingLangSwitch As Boolean = False
+
+    Private Sub ScheduleTranslate()
         '★ 不能在 SelectionChanged 事件管线里同步重翻整个窗口：会阻塞输入、干扰下拉框收起流程。
         '  延迟到本轮布局/输入处理完（Background 优先级）再执行，并加防重入保护。
-        If IsTranslating Then Return
+        If IsTranslating Then
+            PendingLangSwitch = True
+            Return
+        End If
         IsTranslating = True
         Application.Current.Dispatcher.InvokeAsync(
             Sub()
@@ -199,6 +209,10 @@ Public Module ModLang
                     RaiseEvent LanguageChanged(Nothing, EventArgs.Empty) 'Module 中不能用 Me，事件 sender 传 Nothing
                 Catch ex As Exception
                 End Try
+                If PendingLangSwitch Then
+                    PendingLangSwitch = False
+                    ScheduleTranslate()
+                End If
             End Sub, System.Windows.Threading.DispatcherPriority.Background)
     End Sub
 
@@ -431,7 +445,7 @@ Public Module ModLang
 
     Private Sub StartWatchdog()
         If Watchdog IsNot Nothing Then Return
-        Watchdog = New DispatcherTimer(DispatcherPriority.Background) With {.Interval = TimeSpan.FromMilliseconds(800)}
+        Watchdog = New DispatcherTimer(DispatcherPriority.Background) With {.Interval = TimeSpan.FromMilliseconds(1200)}
         AddHandler Watchdog.Tick,
             Sub()
                 Try

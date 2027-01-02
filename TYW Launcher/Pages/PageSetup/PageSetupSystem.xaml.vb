@@ -6,10 +6,8 @@ Public Class PageSetupSystem
         '重复加载部分
         PanBack.ScrollToHome()
 
-        '游戏语言：文案跟随启动器语言（「自动设置为 简体中文 / English / 日本語 …」）
-        RefreshGameLangText()
-        RemoveHandler ModLang.LanguageChanged, AddressOf ModLang_LanguageChanged
-        AddHandler ModLang.LanguageChanged, AddressOf ModLang_LanguageChanged
+        '游戏语言：下拉框「不自动设置 / 自动跟随启动器语言 / 自动设置为各语言」，
+        '下拉项文字由多语言巡检自动翻译，不再依赖手动刷新动态文案（避免切换语言时卡在旧文案）。
 
         '内测版体验开关（XAML 走预生成的 BAML，改 XAML 不生效，所以这里在运行期创建）
         BuildBetaCheck()
@@ -49,23 +47,6 @@ Public Class PageSetupSystem
         AniControlEnabled -= 1
 
     End Sub
-    ''' <summary>
-    ''' 游戏语言那一行：「自动设置为 简体中文 / English / 日本語 …」。
-    ''' 勾选后启动游戏时会把 options.txt 的 lang 设成启动器当前语言对应的游戏语言（见 ModLaunch）。
-    ''' </summary>
-    Private Sub RefreshGameLangText()
-        Try
-            CheckHelpChinese.Text = ModLang.T("自动设置为 %LANG%").Replace("%LANG%", ModLang.CurrentLocalName)
-            '文案由本页维护（随语言变化），别让巡检按中文原文再翻一遍
-            ModLang.IgnoreElement(CheckHelpChinese)
-        Catch ex As Exception
-        End Try
-    End Sub
-
-    Private Sub ModLang_LanguageChanged(sender As Object, e As EventArgs)
-        RefreshGameLangText()
-    End Sub
-
     Public Sub Reload()
         SettingService.RefreshSettings(Me)
         '内测版：把自动更新显示成关闭（不写回设置，退出内测版后原来的勾选状态还在）

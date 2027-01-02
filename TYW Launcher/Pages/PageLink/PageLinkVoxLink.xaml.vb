@@ -8,6 +8,9 @@ Public Class PageLinkVoxLink
     Private ReadOnly Session As New VoxLinkSessionState()
     Private Busy As Boolean = False
     Private ReadOnly ModSyncModes As String() = {"gate", "skip", "apply", "off"}
+    Private Const LobbyPageSize As Integer = 8
+    Private LobbyPage As Integer = 1
+    Private LobbyTotal As Integer = 0
 
     Private Sub PageLoaded() Handles Me.Loaded
         UpdateKernelUi()
@@ -101,6 +104,8 @@ Public Class PageLinkVoxLink
         End If
         Dim Visible = If(CheckPublic.IsChecked.HasValue AndAlso CheckPublic.IsChecked.Value, "true", "false")
         Dim Args = "room create --name " & ModVoxLink.VoxArg(RoomName) & " --port " & Port & " --public=" & Visible
+        Dim Pass = If(TextCreatePassword IsNot Nothing, TextCreatePassword.Password, "")
+        If Pass <> "" Then Args &= " --password " & ModVoxLink.VoxArg(Pass)
         WithCli(Sub() StartSession(Args))
     End Sub
 
@@ -110,17 +115,44 @@ Public Class PageLinkVoxLink
             MyMsgBox("请输入 6 位房间码或 HL 房间码", "VoxLink 联机", "确定")
             Return
         End If
+        JoinRoom(Code)
+    End Sub
+
+    ''' <summary>用房间码与可选密码加入房间。</summary>
+    Private Sub JoinRoom(Code As String, Optional Password As String = Nothing)
+        Dim Pass As String
+        If Password Is Nothing Then
+            Pass = If(TextJoinPassword IsNot Nothing, TextJoinPassword.Password, "")
+        Else
+            Pass = Password
+        End If
         Dim Idx = ComboModSync.SelectedIndex
         If Idx < 0 OrElse Idx >= ModSyncModes.Length Then Idx = 0
         Dim Args = "room join --code " & Code & " --modsync " & ModSyncModes(Idx)
+        If Pass <> "" Then Args &= " --password " & ModVoxLink.VoxArg(Pass)
         WithCli(Sub() StartSession(Args))
     End Sub
 
-    Private Sub BtnLobby_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnLobby.Click
+    ''' <summary>加载公开大厅指定页。</summary>
+    Private Sub LoadLobby(Page As Integer)
         WithCli(Sub()
-                    Dim Rooms = ModVoxLink.VoxFetchLobby()
-                    RunInUi(Sub() RenderLobby(Rooms))
+                    Dim Total As Integer = 0
+                    Dim Rooms = ModVoxLink.VoxFetchLobby(Page, LobbyPageSize, Total)
+                    RunInUi(Sub() RenderLobby(Rooms, Total, Page))
                 End Sub)
+    End Sub
+
+    Private Sub BtnLobby_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnLobby.Click
+        LoadLobby(LobbyPage)
+    End Sub
+
+    Private Sub BtnLobbyPrev_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnLobbyPrev.Click
+        If LobbyPage > 1 Then LoadLobby(LobbyPage - 1)
+    End Sub
+
+    Private Sub BtnLobbyNext_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnLobbyNext.Click
+        Dim MaxPage = Math.Max(1, CInt(Math.Ceiling(LobbyTotal / CDbl(LobbyPageSize))))
+        If LobbyPage < MaxPage Then LoadLobby(LobbyPage + 1)
     End Sub
 
     Private Sub BtnStop_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnStop.Click
@@ -161,8 +193,22 @@ Public Class PageLinkVoxLink
         End Try
     End Sub
 
-    Private Sub RenderLobby(Rooms As List(Of JObject))
+    Private Sub RenderLobby(Rooms As List(Of JObject), Total As Integer, Page As Integer)
+        LobbyTotal = Total
+        Dim MaxPage As Integer = Math.Max(1, CInt(Math.Ceiling(Total / CDbl(LobbyPageSize))))
+        If Page > MaxPage Then
+            LobbyPage = MaxPage
+            LoadLobby(MaxPage)
+            Return
+        End If
+        LobbyPage = Page
         PanLobby.Children.Clear()
+        If PanLobbyPager IsNot Nothing Then
+            PanLobbyPager.Visibility = If(Total <= LobbyPageSize, Visibility.Collapsed, Visibility.Visible)
+            LabLobbyPage.Text = "第 " & LobbyPage & " / " & MaxPage & " 页，共 " & Total & " 个房间"
+            BtnLobbyPrev.IsEnabled = LobbyPage > 1
+            BtnLobbyNext.IsEnabled = LobbyPage < MaxPage
+        End If
         If Rooms Is Nothing OrElse Rooms.Count = 0 Then
             PanLobby.Children.Add(New TextBlock With {.Text = "暂无公开房间。", .FontSize = 12, .Opacity = 0.7})
             Return
@@ -171,18 +217,25 @@ Public Class PageLinkVoxLink
             Dim Code = JStr(Room, "code")
             Dim Title = JStr(Room, "name")
             If Title = "" Then Title = "未命名房间"
+            Dim Players = JStr(Room, "currentPlayers", "playerCount", "players", "online")
+            Dim MaxPlayers = JStr(Room, "maxPlayers")
+            If Players <> "" AndAlso MaxPlayers <> "" Then Players &= " / " & MaxPlayers
+            Dim HasPwd As Boolean = False
+            If Room("hasPassword") IsNot Nothing Then Boolean.TryParse(Room("hasPassword").ToString(), HasPwd)
+            Dim Extra As String = If(Players <> "", "　" & Players & " 人", "") &
+                                  If(JStr(Room, "region") <> "", "　" & JStr(Room, "region"), "") &
+                                  If(HasPwd, "　[需密码]", "")
             Dim Row As New Grid With {.Margin = New Thickness(0, 0, 0, 8)}
             Row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
             Row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(90)})
             Dim Info As New TextBlock With {
                 .Text = Title & "  ·  " & Code & vbCrLf &
                         "版本 " & If(JStr(Room, "gameVersion"), "未知") & "  ·  " &
-                        If(JStr(Room, "source"), "voxlink") & "  ·  " &
-                        JStr(Room, "playerCount", "players", "online"),
+                        If(JStr(Room, "source"), "voxlink") & Extra,
                 .FontSize = 12, .TextWrapping = TextWrapping.Wrap, .VerticalAlignment = VerticalAlignment.Center}
             Grid.SetColumn(Info, 0)
             Dim Btn As New MyButton With {.Text = "加入", .MinWidth = 80, .Padding = New Thickness(10, 0, 10, 0),
-                                          .Tag = Code, .HorizontalAlignment = HorizontalAlignment.Right}
+                                          .Tag = Room, .HorizontalAlignment = HorizontalAlignment.Right}
             AddHandler Btn.Click, AddressOf LobbyJoin_Click
             Grid.SetColumn(Btn, 1)
             Row.Children.Add(Info)
@@ -192,14 +245,21 @@ Public Class PageLinkVoxLink
     End Sub
 
     Private Sub LobbyJoin_Click(sender As Object, e As MouseButtonEventArgs)
-        Dim Code = ""
-        If TypeOf sender Is FrameworkElement AndAlso sender.Tag IsNot Nothing Then Code = sender.Tag.ToString()
+        Dim Room = TryCast(If(TypeOf sender Is FrameworkElement, DirectCast(sender, FrameworkElement).Tag, Nothing), JObject)
+        If Room Is Nothing Then Return
+        Dim Code = JStr(Room, "code")
         If String.IsNullOrWhiteSpace(Code) Then Return
+        Dim HasPwd As Boolean = False
+        If Room("hasPassword") IsNot Nothing Then Boolean.TryParse(Room("hasPassword").ToString(), HasPwd)
         TextCode.Text = Code
-        Dim Idx = ComboModSync.SelectedIndex
-        If Idx < 0 OrElse Idx >= ModSyncModes.Length Then Idx = 0
-        Dim Args = "room join --code " & Code & " --modsync " & ModSyncModes(Idx)
-        WithCli(Sub() StartSession(Args))
+        Dim EnteredPass As String = ""
+        If TextJoinPassword IsNot Nothing Then EnteredPass = TextJoinPassword.Password
+        If HasPwd AndAlso EnteredPass = "" Then
+            TextJoinPassword.Focus()
+            Hint("该房间设有密码，请先在「加入房间 → 房间密码」填写密码，再点击「加入房间」。", HintType.Blue, True)
+            Return
+        End If
+        JoinRoom(Code)
     End Sub
 
 End Class
