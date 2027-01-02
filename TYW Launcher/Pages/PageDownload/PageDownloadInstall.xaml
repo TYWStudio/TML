@@ -8,15 +8,15 @@
         <Grid Name="PanAllBack">
             <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
                 <Grid Margin="25,10,25,25" Name="PanInner">
-                    <StackPanel Grid.Row="1" Grid.IsSharedSizeScope="True">
-                        <StackPanel Name="PanMinecraft" Margin="0,0,0,-10">
+                        <!-- 原版列表总容器：Java 版列表与基岩版栏目共享同一套进入/退出选择页动画，避免两层内容重叠 -->
+                        <StackPanel Grid.Row="1" Grid.IsSharedSizeScope="True" Name="PanMinecraftAll">
                             <StackPanel.RenderTransform>
                                 <TranslateTransform />
                             </StackPanel.RenderTransform>
+                            <StackPanel Name="PanMinecraft" Margin="0,0,0,-10" />
+                            <!-- 基岩版栏目独立容器：Java 版版本列表重建（PanMinecraft.Children.Clear）不会清掉基岩卡片 -->
+                            <StackPanel Name="PanBedrock" Margin="0,5,0,-10" />
                         </StackPanel>
-                        <!-- 基岩版栏目独立容器：Java 版版本列表重建（PanMinecraft.Children.Clear）不会清掉基岩卡片 -->
-                        <StackPanel Name="PanBedrock" Margin="0,5,0,-10" />
-                    </StackPanel>
                     <StackPanel Grid.Row="1" x:Name="PanSelect" Visibility="Collapsed" Opacity="0" IsHitTestVisible="False" Margin="0,0,0,45">
                         <StackPanel.Resources>
                             <Style x:Key="ModifyCompareIcon" TargetType="{x:Type local:MyImage}">

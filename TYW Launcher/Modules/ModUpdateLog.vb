@@ -7,6 +7,16 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 263 '1.1.61 正式版
+                Return ("1.1.61", New String() {
+                    "修复原版游戏下载页进入「选择版本」时，基岩版预览版/正式版栏目与选择页内容重叠且不随页面淡出的问题"})
+            Case 264 '1.1.61 快照版
+                Return ("1.1.61 快照版", New String() {
+                    "与正式版同步：修复下载选择页与基岩版栏目重叠"})
+            Case 265 '1.1.61 内测版
+                Return ("1.1.61 内测版", New String() {
+                    "与正式版同源：验证下载选择页切换动画",
+                    "内测版不提供自动更新"})
             Case 260 '1.1.60 正式版
                 Return ("1.1.60", New String() {
                     "报错自动上报改为先向服务端申请随机编号（如 A3F9-72C1-9E04），编号写入上报 txt 标题与编号行",

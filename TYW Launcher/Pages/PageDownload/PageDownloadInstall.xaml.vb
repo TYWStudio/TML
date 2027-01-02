@@ -168,7 +168,7 @@ Public Class PageDownloadInstall
         PanInner.Margin = New Thickness(25, 10, 25, 40)
         PanSelect.Visibility = Visibility.Visible
         PanSelect.IsHitTestVisible = True
-        PanMinecraft.IsHitTestVisible = False
+        PanMinecraftAll.IsHitTestVisible = False
         PanBack.IsHitTestVisible = False
         PanBack.ScrollToHome()
 
@@ -205,13 +205,13 @@ Public Class PageDownloadInstall
         DlOptiFabricLoader.Start()
 
         AniStart({
-            AaOpacity(PanMinecraft, -PanMinecraft.Opacity, 70, 10),
-            AaTranslateX(PanMinecraft, -50 - CType(PanMinecraft.RenderTransform, TranslateTransform).X, 90, 10),
+            AaOpacity(PanMinecraftAll, -PanMinecraftAll.Opacity, 70, 10),
+            AaTranslateX(PanMinecraftAll, -50 - CType(PanMinecraftAll.RenderTransform, TranslateTransform).X, 90, 10),
             AaCode(
             Sub()
                 PanBack.ScrollToHome()
                 ReloadComponentLists()
-                PanMinecraft.Visibility = Visibility.Collapsed
+                PanMinecraftAll.Visibility = Visibility.Collapsed
             End Sub, After:=True),
             AaOpacity(PanSelect, 1 - PanSelect.Opacity, 70, 100),
             AaTranslateX(PanSelect, -CType(PanSelect.RenderTransform, TranslateTransform).X, 160, 100, Ease:=New AniEaseOutFluent(AniEasePower.ExtraStrong)),
@@ -240,9 +240,9 @@ Public Class PageDownloadInstall
         DisabledPageAnimControls.Add(BtnStart)
         BtnStart.Show = False
         ClearSelected() '清除已选择项
-        PanMinecraft.Visibility = Visibility.Visible
+        PanMinecraftAll.Visibility = Visibility.Visible
         PanSelect.IsHitTestVisible = False
-        PanMinecraft.IsHitTestVisible = True
+        PanMinecraftAll.IsHitTestVisible = True
         PanBack.IsHitTestVisible = False
         PanBack.ScrollToHome()
 
@@ -250,8 +250,8 @@ Public Class PageDownloadInstall
             AaOpacity(PanSelect, -PanSelect.Opacity, 70, 10),
             AaTranslateX(PanSelect, 50 - CType(PanSelect.RenderTransform, TranslateTransform).X, 90, 10),
             AaCode(Sub() PanBack.ScrollToHome(), After:=True),
-            AaOpacity(PanMinecraft, 1 - PanMinecraft.Opacity, 70, 100),
-            AaTranslateX(PanMinecraft, -CType(PanMinecraft.RenderTransform, TranslateTransform).X, 160, 100, Ease:=New AniEaseOutFluent(AniEasePower.ExtraStrong)),
+            AaOpacity(PanMinecraftAll, 1 - PanMinecraftAll.Opacity, 70, 100),
+            AaTranslateX(PanMinecraftAll, -CType(PanMinecraftAll.RenderTransform, TranslateTransform).X, 160, 100, Ease:=New AniEaseOutFluent(AniEasePower.ExtraStrong)),
             AaCode(
             Sub()
                 PanSelect.Visibility = Visibility.Collapsed
