@@ -15,17 +15,24 @@ Public Class ServerEntry
     Public Property AcceptTextures As Boolean = False
 End Class
 
-''' <summary>服务器列表的启动器扩展元数据（默认自动加入、版本与备注）。</summary>
+''' <summary>服务器列表的启动器扩展元数据（默认自动加入、版本与备注），按一个 Minecraft 工作目录存一份。</summary>
 Public Class ServerListStore
     Public Property Version As Integer = 1
     Public Property AutoJoinId As String = ""
     Public Property Servers As New List(Of ServerEntry)
 End Class
 
+''' <summary>ServerList.json 的顶层结构：按 Minecraft 工作目录（与版本隔离一一对应）分开保存扩展元数据。</summary>
+Public Class ServerListMetaFile
+    Public Property Version As Integer = 1
+    Public Property Entries As New Dictionary(Of String, ServerListStore)(StringComparer.OrdinalIgnoreCase)
+End Class
+
 ''' <summary>
 ''' 服务器列表管理。列表本体直接读写 Minecraft 的 servers.dat：
 ''' 未开启版本隔离时使用 .minecraft\servers.dat，开启版本隔离时使用该版本隔离目录内的 servers.dat；
-''' 启动器的扩展字段（默认自动加入、版本、备注）单独保存在 ServerList.json 中。
+''' 启动器的扩展字段（默认自动加入、版本、备注）按同一个工作目录分开保存在 ServerList.json 中，
+''' 避免不同版本、不同版本隔离状态之间串台。
 ''' </summary>
 Public Module ModServerList
 
@@ -35,12 +42,22 @@ Public Module ModServerList
         End Get
     End Property
 
+    ''' <summary>当前版本实际使用的 Minecraft 工作目录（已包含版本隔离判定），以 \ 结尾。</summary>
+    Private Function ServerListRootPath(Optional Instance As McInstance = Nothing) As String
+        Dim Target = If(Instance, McInstanceSelected)
+        If Target Is Nothing Then Return PathUtils.AddSlashSuffix(McFolderSelected)
+        Dim Unused = Target.PathIndie '触发版本隔离自动判定，未隔离时返回 McFolderSelected
+        Return PathUtils.AddSlashSuffix(Target.PathIndie)
+    End Function
+
+    ''' <summary>扩展元数据的分组键：同一个游戏工作目录共用一份，版本隔离后各版本互不干扰。</summary>
+    Private Function MetaKey(Optional Instance As McInstance = Nothing) As String
+        Return ServerListRootPath(Instance).TrimEnd("\"c, "/"c).ToLowerInvariant()
+    End Function
+
     ''' <summary>当前版本对应的 servers.dat 路径。未开启版本隔离时即 .minecraft 根目录。</summary>
     Public Function ServerListDatPath(Optional Instance As McInstance = Nothing) As String
-        Dim Target = If(Instance, McInstanceSelected)
-        If Target Is Nothing Then Return PathUtils.AddSlashSuffix(McFolderSelected) & "servers.dat"
-        Dim Unused = Target.PathIndie '触发版本隔离自动判定，未隔离时返回 McFolderSelected
-        Return PathUtils.AddSlashSuffix(Target.PathIndie) & "servers.dat"
+        Return ServerListRootPath(Instance) & "servers.dat"
     End Function
 
     ''' <summary>由名称与地址生成稳定的条目 ID，用于关联 servers.dat 与扩展元数据。</summary>
@@ -51,38 +68,70 @@ Public Module ModServerList
         End Using
     End Function
 
-    Private Function MetaLoad() As ServerListStore
-        Try
-            If Not FileUtils.Exists(MetaPath) Then Return New ServerListStore()
-            Dim Json = FileUtils.ReadAsString(MetaPath)
-            If String.IsNullOrWhiteSpace(Json) Then Return New ServerListStore()
-            Dim Data = JsonConvert.DeserializeObject(Of ServerListStore)(Json)
-            If Data Is Nothing Then Return New ServerListStore()
-            If Data.Servers Is Nothing Then Data.Servers = New List(Of ServerEntry)()
-            Dim OldAutoJoin = Data.AutoJoinId
-            For Each Item In Data.Servers
-                If Item.Address Is Nothing Then Item.Address = ""
-                If Item.Name Is Nothing Then Item.Name = ""
-                Dim NewId = ServerId(Item.Name, Item.Address)
-                If OldAutoJoin = Item.Id Then Data.AutoJoinId = NewId '从旧的随机 ID 迁移到确定性 ID
-                Item.Id = NewId
-            Next
-            Return Data
-        Catch ex As Exception
-            Logger.Warn(ex, "读取服务器列表扩展信息失败")
-            Return New ServerListStore()
-        End Try
+    Private Function MetaNormalize(Data As ServerListStore) As ServerListStore
+        If Data Is Nothing Then Return New ServerListStore()
+        If Data.Servers Is Nothing Then Data.Servers = New List(Of ServerEntry)()
+        Dim OldAutoJoin = Data.AutoJoinId
+        For Each Item In Data.Servers
+            If Item.Address Is Nothing Then Item.Address = ""
+            If Item.Name Is Nothing Then Item.Name = ""
+            Dim NewId = ServerId(Item.Name, Item.Address)
+            If OldAutoJoin = Item.Id Then Data.AutoJoinId = NewId '从旧的随机 ID 迁移到确定性 ID
+            Item.Id = NewId
+        Next
+        Return Data
     End Function
 
-    Private Sub MetaSave(Data As ServerListStore)
+    Private Function MetaLoadAll() As ServerListMetaFile
+        Dim Empty As New ServerListMetaFile()
+        Try
+            If Not FileUtils.Exists(MetaPath) Then Return Empty
+            Dim Json = FileUtils.ReadAsString(MetaPath)
+            If String.IsNullOrWhiteSpace(Json) Then Return Empty
+            Dim Obj = Newtonsoft.Json.Linq.JObject.Parse(Json)
+            If Obj("Entries") IsNot Nothing AndAlso Obj("Entries").Type = Newtonsoft.Json.Linq.JTokenType.Object Then
+                Dim Data = JsonConvert.DeserializeObject(Of ServerListMetaFile)(Json)
+                If Data Is Nothing OrElse Data.Entries Is Nothing Then Return Empty
+                For Each Key In Data.Entries.Keys.ToList()
+                    Data.Entries(Key) = MetaNormalize(Data.Entries(Key))
+                Next
+                Return Data
+            End If
+            '兼容旧版单份 ServerList.json：迁移到未版本隔离的 .minecraft 根目录分组
+            Dim Legacy = JsonConvert.DeserializeObject(Of ServerListStore)(Json)
+            If Legacy IsNot Nothing Then
+                Dim RootKey = PathUtils.AddSlashSuffix(McFolderSelected).TrimEnd("\"c, "/"c).ToLowerInvariant()
+                Empty.Entries(RootKey) = MetaNormalize(Legacy)
+            End If
+        Catch ex As Exception
+            Logger.Warn(ex, "读取服务器列表扩展信息失败")
+        End Try
+        Return Empty
+    End Function
+
+    ''' <summary>读取指定 Minecraft 工作目录的扩展元数据。</summary>
+    Private Function MetaLoad(Optional Instance As McInstance = Nothing) As ServerListStore
+        Dim All = MetaLoadAll()
+        Dim Key = MetaKey(Instance)
+        If All.Entries.ContainsKey(Key) Then Return All.Entries(Key)
+        Return New ServerListStore()
+    End Function
+
+    Private Sub MetaSave(Data As ServerListStore, Optional Instance As McInstance = Nothing)
         If Data Is Nothing Then Return
-        DirectoryUtils.Create(Paths.AppDataThenName)
-        FileUtils.Write(MetaPath, JsonConvert.SerializeObject(Data, Formatting.Indented))
+        Try
+            Dim All = MetaLoadAll()
+            All.Entries(MetaKey(Instance)) = MetaNormalize(Data)
+            DirectoryUtils.Create(Paths.AppDataThenName)
+            FileUtils.Write(MetaPath, JsonConvert.SerializeObject(All, Formatting.Indented))
+        Catch ex As Exception
+            Logger.Warn(ex, "保存服务器列表扩展信息失败")
+        End Try
     End Sub
 
-    ''' <summary>读取指定版本对应目录的 servers.dat，并合并启动器扩展元数据。</summary>
+    ''' <summary>读取指定版本对应目录的 servers.dat，并合并该目录自己的启动器扩展元数据。</summary>
     Public Function ServerListLoad(Optional Instance As McInstance = Nothing) As ServerListStore
-        Dim Meta = MetaLoad()
+        Dim Meta = MetaLoad(Instance)
         Dim DatPath = ServerListDatPath(Instance)
         Dim Result As New ServerListStore With {.Version = Meta.Version, .AutoJoinId = Meta.AutoJoinId}
         If IO.File.Exists(DatPath) Then
@@ -97,17 +146,16 @@ Public Module ModServerList
                     End If
                 Next
                 Result.Servers = Entries
-                Return Result
             Catch ex As Exception
                 Logger.Warn(ex, "解析 servers.dat 失败：" & DatPath)
+                Result.Servers = New List(Of ServerEntry)()
             End Try
         End If
-        'servers.dat 不存在或解析失败时回退到扩展元数据，避免已有列表凭空消失
-        Result.Servers = Meta.Servers
+        '只以当前目录的 servers.dat 为准，绝不回退到全局或其他版本的列表，否则版本隔离会串台
         Return Result
     End Function
 
-    ''' <summary>把服务器列表写回指定版本对应目录的 servers.dat，并保存启动器扩展元数据。</summary>
+    ''' <summary>把服务器列表写回指定版本对应目录的 servers.dat，并保存该目录自己的扩展元数据。</summary>
     Public Sub ServerListSave(Data As ServerListStore, Optional Instance As McInstance = Nothing)
         If Data Is Nothing Then Return
         For Each Item In Data.Servers
@@ -130,7 +178,7 @@ Public Module ModServerList
         Catch ex As Exception
             Logger.Error(ex, "写入 servers.dat 失败")
         End Try
-        MetaSave(Data)
+        MetaSave(Data, Instance)
     End Sub
 
     ''' <summary>获取被设为「默认自动加入」的服务器地址；若未设置或已删除则返回空串。</summary>

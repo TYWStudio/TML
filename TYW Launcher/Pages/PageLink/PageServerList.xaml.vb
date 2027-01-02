@@ -1,8 +1,12 @@
 Public Class PageServerList
     Implements IRefreshable
 
+    ''' <summary>打开本页时显式指定的版本（版本设置页传入）；为空时回退到主页选中版本。</summary>
+    Public Property TargetInstance As McInstance = Nothing
+
     Private ReadOnly Property SelectedMcInstance As McInstance
         Get
+            If TargetInstance IsNot Nothing Then Return TargetInstance
             '在版本设置中打开服务器列表时，以当前正在设置的版本为准；否则使用主页选中的版本
             If FrmMain IsNot Nothing AndAlso FrmMain.PageCurrent.Page = FormMain.PageType.InstanceSetup AndAlso PageInstanceLeft.Instance IsNot Nothing Then
                 Return PageInstanceLeft.Instance
@@ -13,12 +17,6 @@ Public Class PageServerList
     End Property
 
     Private Sub PageLoaded() Handles Me.Loaded
-        AniControlEnabled += 1
-        Try
-            LabNote.Text = "此列表直接读取当前版本对应的 Minecraft servers.dat：未开启版本隔离时为 .minecraft 根目录，开启版本隔离时为该版本文件夹。点击「打开」会切回主页、启动当前版本并自动加入服务器；设为默认后，平时点「启动游戏」也会自动连入（版本设置里的「自动进入服务器」优先级更高）。"
-        Finally
-            AniControlEnabled -= 1
-        End Try
         ReloadList()
     End Sub
 
@@ -26,9 +24,23 @@ Public Class PageServerList
     Private DataStore As ServerListStore = New ServerListStore()
     Private ReadOnly LatencyMap As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
 
+    ''' <summary>顶部说明：明确当前版本、版本隔离状态与实际读写的 servers.dat 路径。</summary>
+    Private Sub UpdateNote()
+        If LabNote Is Nothing Then Return
+        Dim Inst = SelectedMcInstance
+        Dim Head As String = ""
+        If Inst IsNot Nothing Then
+            Dim Indie As Boolean = PathUtils.IsSame(Inst.PathIndie, Inst.PathVersion)
+            Head = $"当前版本：{Inst.Name}｜版本隔离：{If(Indie, "已开启", "未开启")}｜读取文件：{ModServerList.ServerListDatPath(Inst)}" & vbCrLf
+        End If
+        LabNote.Text = Head & "此列表直接读写该版本对应的 Minecraft servers.dat（不是启动器另存的一份列表）。点击「打开」会切回主页、启动当前版本并自动加入服务器；设为默认后，平时点「启动游戏」也会自动连入（版本设置里的「自动进入服务器」优先级更高）。"
+    End Sub
+
     Public Sub ReloadList()
-        Dim Store = ModServerList.ServerListLoad(SelectedMcInstance)
+        Dim Inst = SelectedMcInstance
+        Dim Store = ModServerList.ServerListLoad(Inst)
         RunInUi(Sub()
+                    UpdateNote()
                     DataStore = Store
                     AllServers = Store.Servers
                     RenderFilteredList()

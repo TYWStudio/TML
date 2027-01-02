@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 266 '1.1.62 正式版
+                Return ("1.1.62", New String() {
+                    "服务器列表严格按当前 Minecraft 版本与版本隔离状态读取对应 servers.dat：未开启隔离读 .minecraft 根目录，开启隔离读该版本目录",
+                    "扩展元数据（默认自动加入、版本与备注）改为按工作目录分开保存，不再跨版本串台；列表顶部显示当前版本、隔离状态与实际文件路径"})
+            Case 267 '1.1.62 快照版
+                Return ("1.1.62 快照版", New String() {
+                    "与正式版同步：服务器列表按版本隔离目录独立存储"})
+            Case 268 '1.1.62 内测版
+                Return ("1.1.62 内测版", New String() {
+                    "与正式版同源：验证服务器列表版本隔离",
+                    "内测版不提供自动更新"})
             Case 263 '1.1.61 正式版
                 Return ("1.1.61", New String() {
                     "修复原版游戏下载页进入「选择版本」时，基岩版预览版/正式版栏目与选择页内容重叠且不随页面淡出的问题"})

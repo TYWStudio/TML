@@ -109,6 +109,7 @@ Public Class PageInstanceLeft
                 End If
             Case FormMain.PageSubType.InstanceServerList
                 If FrmServerList Is Nothing Then FrmServerList = New PageServerList
+                FrmServerList.TargetInstance = Instance
                 Return FrmServerList
             Case Else
                 Throw New Exception("未知的版本设置子页面种类：" & ID)
@@ -187,7 +188,10 @@ Public Class PageInstanceLeft
                 FrmInstanceJavaWorld?.ReloadList()
                 ItemMap.Checked = True
             Case FormMain.PageSubType.InstanceServerList
-                FrmServerList?.ReloadList()
+                If FrmServerList IsNot Nothing Then
+                    FrmServerList.TargetInstance = Instance
+                    FrmServerList.ReloadList()
+                End If
                 ItemServerList.Checked = True
         End Select
     End Sub
