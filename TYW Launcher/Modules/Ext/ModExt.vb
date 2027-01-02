@@ -968,7 +968,7 @@ Public Module ModExt
         End If
         If params Is Nothing Then params = New JObject()
         Dim Inv As New JObject From {{"method", method}, {"params", params}}
-        Return info.Host.Call("invoke", Inv, timeoutMs)
+        Return info.Host.Invoke("invoke", Inv, timeoutMs)
     End Function
 
     ''' <summary>已启用的联机拓展列表。</summary>

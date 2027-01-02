@@ -238,7 +238,7 @@ Friend Class ExtHost
     End Sub
 
     ''' <summary>宿主 → 扩展 调用（例如 invoke 联机扩展的内部方法），等待扩展响应。</summary>
-    Friend Function Call(method As String, params As JObject, Optional timeoutMs As Integer = 15000) As JObject
+    Friend Function Invoke(method As String, params As JObject, Optional timeoutMs As Integer = 15000) As JObject
         If Not IsAlive Then Throw New Exception("拓展进程未运行")
         Dim CallId As Integer
         Dim WaitEvent As Threading.ManualResetEventSlim
