@@ -21,6 +21,28 @@
                     <TextBlock Text="内存优化会释放启动器占用的内存，并弹出一个来自 TYW Launcher 的管理员授权（UAC），对系统里内存占用较高的进程做深度整理；垃圾清理会删除缓存文件，下次使用相关功能时会自动重新下载。" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Margin="0,6,25,0" />
                 </StackPanel>
             </local:MyCard>
+            <local:MyCard Margin="0,0,0,15" Title="工具清理">
+                <StackPanel Margin="25,40,25,15">
+                    <TextBlock Text="启动器会在首次使用 FRP、BT/ED2K 与 VoxLink 时自动从服务端下载外置工具，清理后再次使用会自动重新下载；隧道配置、拓展与游戏数据不会被删除。清理过程会显示在右下角任务列表中。" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Margin="0,0,0,12" />
+                    <WrapPanel Margin="0,0,0,8">
+                        <local:MyCheckBox x:Name="CheckToolCleanFrp" Text="FRP 客户端（frpc）" Checked="True" Height="24" Margin="0,0,24,4" ToolTip="清理各服务商自动下载的 frpc 程序，保留隧道配置" />
+                        <local:MyCheckBox x:Name="CheckToolCleanP2P" Text="BT / ED2K 内核" Checked="True" Height="24" Margin="0,0,24,4" ToolTip="清理 aria2c / aria2-next 下载内核，保留目录清单" />
+                        <local:MyCheckBox x:Name="CheckToolCleanVoxLink" Text="VoxLink 内核" Checked="True" Height="24" Margin="0,0,24,4" ToolTip="清理 VoxLink CLI / UI 程序" />
+                        <local:MyCheckBox x:Name="CheckToolCleanTemp" Text="临时下载残留" Checked="True" Height="24" Margin="0,0,24,4" ToolTip="清理未完成的下载与临时安装包" />
+                    </WrapPanel>
+                    <TextBlock x:Name="TextToolCleanInfo" Text="正在统计工具占用……" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Margin="0,2,0,12" />
+                    <Grid Height="35">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyButton x:Name="BtnToolCleanStart" Text="清理选中工具" MinWidth="140" Height="35" Padding="13,0" Margin="0,0,10,0" ColorType="Highlight" ToolTip="按选中类别清理外置工具，进度可在右下角任务列表查看" />
+                        <local:MyButton x:Name="BtnToolCleanRefresh" Text="刷新统计" MinWidth="110" Height="35" Padding="13,0" Margin="0,0,10,0" Grid.Column="1" />
+                        <local:MyButton x:Name="BtnToolCleanOpenDir" Text="打开工具目录" MinWidth="130" Height="35" Padding="13,0" Grid.Column="2" />
+                    </Grid>
+                </StackPanel>
+            </local:MyCard>
             <local:MyCard Margin="0,0,0,15" Title="娱乐">
                 <StackPanel Margin="25,40,25,15">
                     <Grid Height="35" Margin="0,0,0,4">

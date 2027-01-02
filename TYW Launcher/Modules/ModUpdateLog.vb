@@ -7,6 +7,16 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 308 '1.1.76 正式版
+                Return ("1.1.76", New String() {
+                    "「百宝箱」新增「工具清理」栏：可分类清理 FRP 客户端（frpc）、BT/ED2K 下载内核、VoxLink 内核与临时下载残留，显示可释放空间，自动跳过正在运行的程序且不删除配置与拓展",
+                    "工具清理与「设置 → 拓展」联网安装 NatApp 拓展均接入右下角任务列表，可实时查看进度并取消"})
+            Case 309 '1.1.76 快照版
+                Return ("1.1.76 快照版", New String() {
+                    "与正式版同步：百宝箱工具清理栏与 NatApp 安装任务进度显示"})
+            Case 310 '1.1.76 内测版
+                Return ("1.1.76 内测版", New String() {
+                    "与正式版同源：验证工具清理任务与右下角任务列表交互"})
             Case 305 '1.1.75 正式版
                 Return ("1.1.75", New String() {
                     "修复「更多」侧栏中「反馈」与「错误日志」共用页面编号导致的误切换，反馈与新功能投票改为独立的动作项，不再影响错误日志页面选中状态"})

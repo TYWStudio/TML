@@ -271,6 +271,62 @@
         StartCustomDownload(Url, TextTestDownloadName.Text.Trim)
     End Sub
 
+    '---------- 工具清理 ----------
+
+    Private Sub PageOtherTest_Loaded(sender As Object, e As RoutedEventArgs) Handles Me.Loaded
+        RefreshToolCleanInfo()
+    End Sub
+
+    Private Sub RefreshToolCleanInfo()
+        If TextToolCleanInfo Is Nothing Then Return
+        Try
+            TextToolCleanInfo.Text = ModToolClean.ToolCleanSizeText()
+        Catch ex As Exception
+            TextToolCleanInfo.Text = "统计工具占用失败：" & ex.Message
+            Logger.Warn(ex, "统计工具占用失败")
+        End Try
+    End Sub
+
+    Private Sub ToolCleanCheck_Change(sender As Object, user As Boolean) Handles CheckToolCleanFrp.Change, CheckToolCleanP2P.Change, CheckToolCleanVoxLink.Change, CheckToolCleanTemp.Change
+        If user Then RefreshToolCleanInfo()
+    End Sub
+
+    Private Sub BtnToolCleanRefresh_Click(sender As Object, e As EventArgs) Handles BtnToolCleanRefresh.Click
+        RefreshToolCleanInfo()
+        Hint(ModLang.T("工具占用统计已刷新"), Log:=False)
+    End Sub
+
+    Private Sub BtnToolCleanStart_Click(sender As Object, e As EventArgs) Handles BtnToolCleanStart.Click
+        Dim Ids As New List(Of String)
+        If CheckToolCleanFrp.Checked Then Ids.Add("frp")
+        If CheckToolCleanP2P.Checked Then Ids.Add("p2p")
+        If CheckToolCleanVoxLink.Checked Then Ids.Add("voxlink")
+        If CheckToolCleanTemp.Checked Then Ids.Add("temp")
+        If Ids.Count = 0 Then
+            MyMsgBox(ModLang.T("请至少选择一类要清理的工具。"), ModLang.T("工具清理"))
+            Return
+        End If
+        Dim Started As Boolean = ModToolClean.ToolCleanStart(Ids,
+            Sub(Msg As String)
+                Hint(Msg, HintType.Green)
+                RefreshToolCleanInfo()
+            End Sub)
+        If Not Started Then Hint(ModLang.T("没有找到选中的可清理工具文件。"), HintType.Blue)
+    End Sub
+
+    Private Sub BtnToolCleanOpenDir_Click(sender As Object, e As EventArgs) Handles BtnToolCleanOpenDir.Click
+        Try
+            Dim Dir As String = Paths.AppDataThenName
+            If Directory.Exists(Dir) Then
+                Process.Start("explorer.exe", """" & Dir & """")
+            Else
+                Hint("工具目录还不存在", Log:=False)
+            End If
+        Catch ex As Exception
+            Hint("打开工具目录失败：" & ex.Message, HintType.Red)
+        End Try
+    End Sub
+
     '---------- BT 种子下载 / ED2K 电驴下载 ----------
 
     Private Sub UpdateP2PUi(State As BtTaskState, Bar As ProgressBar, Lab As TextBlock, BtnStart As MyButton, BtnStop As MyButton)

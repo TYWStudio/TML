@@ -1333,7 +1333,7 @@ Public Module ModFrp
     '---------- 联机拓展联网加载（以后所有联机拓展都走这套目录） ----------
 
     ''' <summary>从服务端目录下载并安装一个联机拓展（闭源 .tmlext 包）。</summary>
-    Public Function FrpInstallLinkExtension(ExtId As String) As String
+    Public Function FrpInstallLinkExtension(ExtId As String, Optional LoaderToSyncProgress As LoaderBase = Nothing) As String
         Dim Cat = FrpLoadCatalog(True)
         Dim Item = Cat.Extensions.FirstOrDefault(Function(x) x.Id.Equals(ExtId, StringComparison.OrdinalIgnoreCase))
         Dim Url = If(Item IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(Item.Url),
@@ -1355,13 +1355,15 @@ Public Module ModFrp
             End Try
         End If
         Try
-            NetDownloadByLoader(Url, Temp)
+            NetDownloadByLoader(Url, Temp, LoaderToSyncProgress)
+            If LoaderToSyncProgress IsNot Nothing Then LoaderToSyncProgress.Progress = 0.9
             ModExt.Init()
             ModExt.Scan()
             Dim Installed = ModExt.Install(Temp)
             If Installed Is Nothing Then Throw New Exception("拓展安装失败：" & ExtId)
             If Installed.State = ExtState.Error Then Throw New Exception("拓展校验失败：" & Installed.ErrorMessage)
             If Not ModExt.Enable(Installed.Id, True) Then Throw New Exception("拓展启用失败：" & Installed.ErrorMessage)
+            If LoaderToSyncProgress IsNot Nothing Then LoaderToSyncProgress.Progress = 1
             Return Installed.Name & " " & Installed.Version
         Finally
             Try

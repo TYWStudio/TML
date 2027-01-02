@@ -46,9 +46,22 @@ Public Class PageSetupExt
 
     Private Sub BtnInstallNatAppExt_Click(sender As Object, e As EventArgs)
         BtnInstallNatAppExt.IsEnabled = False
+        '包装为右下角任务列表中的命名任务，下载与安装进度实时显示
+        Dim InstallTask As New LoaderTask(Of String, String)("下载并安装 NatApp 拓展包",
+            Sub(Task As LoaderTask(Of String, String))
+                Task.Output = ModFrp.FrpInstallLinkExtension("com.tyw.frp.natapp", Task)
+            End Sub) With {.ProgressWeight = 1}
+        Dim Combo As New LoaderCombo(Of String)("安装 NatApp 拓展", {InstallTask})
         RunInNewThread(Sub()
                         Try
-                            Dim Label = ModFrp.FrpInstallLinkExtension("com.tyw.frp.natapp")
+                            Combo.Start()
+                            LoaderTaskbarAdd(Combo)
+                            If FrmMain IsNot Nothing Then
+                                FrmMain.BtnExtraDownload.ShowRefresh()
+                                FrmMain.BtnExtraDownload.Ribble()
+                            End If
+                            Combo.WaitForExit()
+                            Dim Label = InstallTask.Output
                             RunInUi(Sub()
                                         Hint("NatApp 闭源拓展已加载：" & Label, Log:=False)
                                         ScanAndRefresh()
