@@ -335,6 +335,7 @@
     <Compile Include="Modules\Minecraft\ModServerList.vb" />
     <Compile Include="Modules\Minecraft\ModFrp.vb" />
     <Compile Include="Modules\Minecraft\ModVoxLink.vb" />
+    <Compile Include="Modules\Minecraft\ModBtDownload.vb" />
     <Compile Include="Pages\PageLink\PageLinkLeft.xaml.vb">
       <DependentUpon>PageLinkLeft.xaml</DependentUpon>
     </Compile>

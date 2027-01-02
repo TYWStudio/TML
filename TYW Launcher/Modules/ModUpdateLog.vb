@@ -7,6 +7,18 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 284 '1.1.68 正式版
+                Return ("1.1.68", New String() {
+                    "百宝箱「文件下载」新增 BT 种子下载：支持本地 .torrent 文件、拖入种子、magnet 磁力链接与 http(s) 种子链接，可自定义保存目录并实时查看进度与速度",
+                    "与 frpc / VoxLink 一致采用首次使用自动下载：从 TYW 服务端获取 aria2c 下载内核并校验 SHA-256 与程序架构，服务端不可用时回退官方源",
+                    "支持随时停止任务与打开保存目录，BT 下载内核仅监听本机回环地址并使用随机令牌"})
+            Case 285 '1.1.68 快照版
+                Return ("1.1.68 快照版", New String() {
+                    "与正式版同步：百宝箱新增 BT 种子下载与 aria2c 自动分发"})
+            Case 286 '1.1.68 内测版
+                Return ("1.1.68 内测版", New String() {
+                    "与正式版同源：验证 BT 种子下载、磁力链接与服务端 aria2c 分发",
+                    "内测版不提供自动更新"})
             Case 281 '1.1.67 正式版
                 Return ("1.1.67", New String() {
                     "修复所有 FRP 服务商共用同一配置导致令牌互相覆盖、出现「无效的登录状态」的问题：每个服务商使用独立配置文件与独立 frpc 配置文件",

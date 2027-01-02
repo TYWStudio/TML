@@ -54,6 +54,41 @@
                         <local:MyTextBox x:Name="TextTestDownloadName" Grid.Column="1" HintText="留空则根据链接自动判断" />
                     </Grid>
                     <local:MyButton x:Name="BtnTestDownload" Text="开始下载" MinWidth="140" Height="35" Padding="13,0" ColorType="Highlight" ToolTip="下载到系统“下载”文件夹，可在任务栏查看进度" HorizontalAlignment="Left" />
+                    <Border BorderBrush="{StaticResource ColorBrushGray5}" BorderThickness="0,1,0,0" Margin="0,18,0,14" />
+                    <TextBlock Text="BT 种子下载" FontSize="14" FontWeight="Bold" Margin="0,0,0,5" />
+                    <TextBlock Text="支持本地 .torrent 文件、magnet 磁力链接或 http(s) 种子链接，也可直接把种子文件拖进输入框。首次使用会自动从服务端下载并校验 BT 下载内核，无需手动安装。" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Margin="0,0,0,12" />
+                    <Grid Height="35" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="种子或链接" VerticalAlignment="Center" Margin="0,0,20,0" />
+                        <local:MyTextBox x:Name="TextBtSource" Grid.Column="1" HintText="拖入 / 选择 .torrent 文件，或粘贴 magnet:?xt=urn:btih:…… / https://…….torrent" AllowDrop="True" PreviewDrop="TextBtSource_PreviewDrop" />
+                    </Grid>
+                    <Grid Height="35" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="保存目录" VerticalAlignment="Center" Margin="0,0,20,0" />
+                        <local:MyTextBox x:Name="TextBtSaveDir" Grid.Column="1" HintText="留空则保存到 下载\BT下载" Margin="0,0,10,0" />
+                        <local:MyButton x:Name="BtnBtPickFolder" Text="选择目录" MinWidth="100" Height="35" Padding="13,0" Grid.Column="2" />
+                    </Grid>
+                    <Grid Height="35" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyButton x:Name="BtnBtPickFile" Text="选择种子文件" MinWidth="140" Height="35" Padding="13,0" Margin="0,0,10,0" ToolTip="选择一个本地 .torrent 种子文件" />
+                        <local:MyButton x:Name="BtnBtStart" Text="开始 BT 下载" MinWidth="140" Height="35" Padding="13,0" Margin="0,0,10,0" Grid.Column="1" ColorType="Highlight" ToolTip="通过 BT 网络下载种子或磁力链接中的内容" />
+                        <local:MyButton x:Name="BtnBtStop" Text="停止任务" MinWidth="100" Height="35" Padding="13,0" Margin="0,0,10,0" Grid.Column="2" />
+                        <local:MyButton x:Name="BtnBtOpenFolder" Text="打开目录" MinWidth="100" Height="35" Padding="13,0" Grid.Column="3" />
+                    </Grid>
+                    <ProgressBar x:Name="BarBt" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="{StaticResource ColorBrush3}" Background="{StaticResource ColorBrushGray6}" BorderThickness="0" Margin="0,2,0,0" />
+                    <TextBlock x:Name="TextBtStatus" Text="就绪" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Margin="0,8,0,0" />
                 </StackPanel>
             </local:MyCard>
         </StackPanel>

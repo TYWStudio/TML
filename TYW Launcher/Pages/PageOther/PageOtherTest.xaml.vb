@@ -271,4 +271,98 @@
         StartCustomDownload(Url, TextTestDownloadName.Text.Trim)
     End Sub
 
+    '---------- BT 种子下载 ----------
+
+    Private Sub UpdateBtUi(State As BtTaskState)
+        RunInUi(Sub()
+                    If State Is Nothing Then
+                        BarBt.Value = 0
+                        TextBtStatus.Text = "就绪"
+                        BtnBtStart.IsEnabled = True
+                        BtnBtStop.IsEnabled = False
+                        Return
+                    End If
+                    BarBt.Value = If(State.TotalLength > 0, State.Percent, 0)
+                    Dim Text = State.StatusText
+                    If State.TotalLength > 0 Then
+                        Text &= "（" & Math.Round(State.CompletedLength / 1024.0 / 1024.0, 1) & " / " &
+                                Math.Round(State.TotalLength / 1024.0 / 1024.0, 1) & " MB）"
+                    End If
+                    If Not String.IsNullOrWhiteSpace(State.Detail) Then Text &= " · " & State.Detail
+                    TextBtStatus.Text = Text
+                    Dim Active As Boolean = Not (State.Finished OrElse State.Failed OrElse State.Stopped)
+                    BtnBtStart.IsEnabled = Not Active
+                    BtnBtStop.IsEnabled = Active
+                End Sub)
+    End Sub
+
+    Private Sub OnBtState(State As BtTaskState)
+        UpdateBtUi(State)
+    End Sub
+
+    Private Sub BtnBtPickFile_Click(sender As Object, e As EventArgs) Handles BtnBtPickFile.Click
+        Try
+            Dim Dialog As New Microsoft.Win32.OpenFileDialog With {
+                .Title = "选择 BT 种子文件",
+                .Filter = "BT 种子文件 (*.torrent)|*.torrent|所有文件 (*.*)|*.*",
+                .CheckFileExists = True,
+                .Multiselect = False}
+            If Dialog.ShowDialog() = True Then TextBtSource.Text = Dialog.FileName
+        Catch ex As Exception
+            Hint("选择种子文件失败：" & ex.Message, HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub BtnBtPickFolder_Click(sender As Object, e As EventArgs) Handles BtnBtPickFolder.Click
+        Try
+            Dim Dialog As New System.Windows.Forms.FolderBrowserDialog With {
+                .Description = "选择 BT 下载保存目录",
+                .ShowNewFolderButton = True}
+            If Not String.IsNullOrWhiteSpace(TextBtSaveDir.Text) Then Dialog.SelectedPath = TextBtSaveDir.Text.Trim
+            If Dialog.ShowDialog() = System.Windows.Forms.DialogResult.OK Then TextBtSaveDir.Text = Dialog.SelectedPath
+        Catch ex As Exception
+            Hint("选择保存目录失败：" & ex.Message, HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub BtnBtStart_Click(sender As Object, e As EventArgs) Handles BtnBtStart.Click
+        Dim Source As String = TextBtSource.Text.Trim
+        If String.IsNullOrWhiteSpace(Source) Then
+            MyMsgBox("请先选择 .torrent 种子文件，或输入磁力链接 / .torrent 下载地址。", "BT 种子下载")
+            Return
+        End If
+        Try
+            Dim Started As Boolean = ModBtDownload.BtStartDownload(Source, TextBtSaveDir.Text.Trim, AddressOf OnBtState)
+            If Not Started Then Hint("已有 BT 任务正在下载，请先停止当前任务。", HintType.Blue)
+        Catch ex As Exception
+            MyMsgBox("无法开始 BT 下载：" & ex.Message, "BT 种子下载")
+            Logger.Error(ex, "启动 BT 下载失败")
+        End Try
+    End Sub
+
+    Private Sub BtnBtStop_Click(sender As Object, e As EventArgs) Handles BtnBtStop.Click
+        ModBtDownload.BtStopDownload()
+    End Sub
+
+    Private Sub BtnBtOpenFolder_Click(sender As Object, e As EventArgs) Handles BtnBtOpenFolder.Click
+        Try
+            Dim Target As String = TextBtSaveDir.Text.Trim
+            If String.IsNullOrWhiteSpace(Target) Then Target = ModBtDownload.BtDefaultSaveDirectory()
+            Directory.CreateDirectory(Target)
+            Process.Start("explorer.exe", Target)
+        Catch ex As Exception
+            Hint("打开目录失败：" & ex.Message, HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub TextBtSource_PreviewDrop(sender As Object, e As DragEventArgs)
+        If e.Data IsNot Nothing AndAlso e.Data.GetDataPresent(DataFormats.FileDrop) Then
+            Dim Files = TryCast(e.Data.GetData(DataFormats.FileDrop), String())
+            If Files IsNot Nothing AndAlso Files.Length > 0 Then
+                TextBtSource.Text = Files(0)
+                e.Handled = True
+            End If
+        End If
+    End Sub
+
 End Class
