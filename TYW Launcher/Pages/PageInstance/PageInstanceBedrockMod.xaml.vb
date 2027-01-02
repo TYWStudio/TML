@@ -149,8 +149,8 @@ Public Class PageInstanceBedrockMod
         If Choice = 2 Then
             Dim Picked = Dialogs.SelectFile("选择 LeviLamina 的 zip 或 dll", False,
                                             filter:={({"zip", "dll"}, "LeviLamina 安装包")})
-            If String.IsNullOrEmpty(Picked) Then Return
-            LocalFile = Picked
+            If Picked Is Nothing OrElse Not Picked.Any Then Return
+            LocalFile = Picked.First()
         End If
         Hint("正在安装 LeviLamina……", HintType.Blue)
         RunInNewThread(

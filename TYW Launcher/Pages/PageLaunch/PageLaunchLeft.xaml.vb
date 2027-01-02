@@ -962,7 +962,7 @@ ExitRefresh:
         If Mode = "gdk" Then
             ModBedrock.BedrockGdkLaunchPkg(BedrockPendingGdkPkg)
         Else
-            BedrockLaunchWithTip(Instance.BedrockChannel = "preview", BedrockPendingAccount?.Display)
+            BedrockLaunchWithTip(McInstanceSelected.BedrockChannel = "preview", BedrockPendingAccount?.Display)
         End If
         '从服务器列表「打开」时把地址复制到剪贴板，基岩版不支持 Java 版的自动进服参数
         Dim Ip As String = CurrentLaunchOptions?.ServerIp
