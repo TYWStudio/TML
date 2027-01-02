@@ -143,7 +143,7 @@ Public Module ModFrp
             End Using
         End If
         Using Response = CType(Request.GetResponse(), HttpWebResponse)
-            Using Reader As New StreamReader(Response.GetStream(), Encoding.UTF8)
+            Using Reader As New StreamReader(Response.GetResponseStream(), Encoding.UTF8)
                 Return Reader.ReadToEnd()
             End Using
         End Using
