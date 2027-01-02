@@ -360,10 +360,13 @@ Public Module ModFrp
                            FrpDefaultDownloadUrl(FrpProvider.Custom))
 
         Dim Urls As New List(Of String) From {PrimaryUrl}
-        If BackupUrl <> PrimaryUrl Then Urls.Add(BackupUrl)
-        '自定义模式严格只从服务端下载，不加第三方源
-        If Provider <> FrpProvider.Custom Then
-            Urls.Add("https://github.com/fatedier/frp/releases/latest/download/frp_0.64.0_windows_amd64.zip")
+        'NatApp 使用专用客户端，不能回退到通用 frpc；服务端无镜像时改用官方一键脚本
+        If Provider <> FrpProvider.NatApp Then
+            If BackupUrl <> PrimaryUrl Then Urls.Add(BackupUrl)
+            '自定义模式严格只从服务端下载，不加第三方源
+            If Provider <> FrpProvider.Custom Then
+                Urls.Add("https://github.com/fatedier/frp/releases/latest/download/frp_0.64.0_windows_amd64.zip")
+            End If
         End If
 
         Dim Temp = Target & ".downloading"
