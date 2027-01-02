@@ -16,7 +16,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="用户令牌" VerticalAlignment="Center" />
-                        <local:MyTextBox x:Name="TextToken" Grid.Column="1" Height="28" HintText="CHMLFrp 用户 Token（cf-v2.uapis.cn）" />
+                        <local:MyTextBox x:Name="TextToken" IsSecret="True" Grid.Column="1" Height="28" HintText="CHMLFrp 用户 Token（cf-v2.uapis.cn）" />
                     </Grid>
                     <Grid Margin="0,0,0,10" Height="28">
                         <Grid.ColumnDefinitions>

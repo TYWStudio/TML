@@ -15,6 +15,7 @@ Public Enum FrpProvider
     OpenFrp = 2
     SakuraFrp = 3
     NatApp = 4
+    MeFrp = 5
 End Enum
 
 ''' <summary>一条 FRP 隧道的信息（统一自各服务商 API 或本地自定义配置）。</summary>
@@ -69,7 +70,7 @@ Public Class FrpTunnelDraft
     Public Property Compression As Boolean = False
 End Class
 
-''' <summary>FRP 配置，持久化到启动器数据目录的 FrpSettings.json（按服务商分别保存）。</summary>
+''' <summary>FRP 配置，每个服务商独立持久化到 FRP\config\&lt;provider&gt;.json。</summary>
 Public Class FrpSettings
     Public Property Provider As FrpProvider = FrpProvider.Custom
     Public Property Token As String = ""
@@ -86,6 +87,7 @@ Public Class FrpSettings
     Public Property SelectedTunnelId As String = ""
     Public Property ChmlNode As String = ""
     Public Property ChmlTunnelNames As String = ""
+    Public Property NatAppName As String = ""
     Public Property FrpcVersion As String = ""
 End Class
 
@@ -118,7 +120,8 @@ End Class
 ''' </summary>
 Public Module ModFrp
 
-    Private ReadOnly Property SettingsPath As String
+    ''' <summary>旧版单文件配置（仅用于一次性迁移到按服务商独立配置）。</summary>
+    Private ReadOnly Property LegacySettingsPath As String
         Get
             Return Paths.AppDataThenName & "FrpSettings.json"
         End Get
@@ -130,9 +133,41 @@ Public Module ModFrp
         End Get
     End Property
 
+    ''' <summary>每个服务商独立的配置文件路径。</summary>
+    Private Function SettingsPath(Provider As FrpProvider) As String
+        Return WorkFolder & "config\" & FrpProviderKey(Provider) & ".json"
+    End Function
+
+    Private Function ProviderFolder(Provider As FrpProvider) As String
+        Return WorkFolder & FrpProviderKey(Provider) & "\"
+    End Function
+
+    ''' <summary>每条隧道独立生成的 frpc 配置文件路径，避免不同服务商/隧道互相覆盖。</summary>
+    Public Function FrpTunnelConfigPath(Provider As FrpProvider, Tunnel As FrpTunnelInfo, IsLegacyIni As Boolean) As String
+        Dim Key = If(Tunnel Is Nothing, "default", If(Not String.IsNullOrWhiteSpace(Tunnel.Id), Tunnel.Id, Tunnel.DisplayName))
+        Dim Safe As New StringBuilder()
+        For Each Ch As Char In Key
+            If Char.IsLetterOrDigit(Ch) OrElse Ch = "-"c OrElse Ch = "_"c Then
+                Safe.Append(Ch)
+            Else
+                Safe.Append("_"c)
+            End If
+        Next
+        Dim Name = Safe.ToString()
+        If Name.Length > 60 Then Name = Name.Substring(0, 60)
+        If String.IsNullOrWhiteSpace(Name) Then Name = "tunnel"
+        Return ProviderFolder(Provider) & "configs\" & Name & If(IsLegacyIni, ".ini", ".toml")
+    End Function
+
     Private ReadOnly Property LocalTunnelsPath As String
         Get
-            Return WorkFolder & "custom_tunnels.json"
+            Return ProviderFolder(FrpProvider.Custom) & "tunnels.json"
+        End Get
+    End Property
+
+    Private ReadOnly Property NatAppTunnelsPath As String
+        Get
+            Return ProviderFolder(FrpProvider.NatApp) & "tunnels.json"
         End Get
     End Property
 
@@ -152,25 +187,44 @@ Public Module ModFrp
         End Get
     End Property
 
-    Public Function FrpLoadSettings() As FrpSettings
+    ''' <summary>读取指定服务商的独立配置；首次使用时从旧版单文件迁移对应令牌。</summary>
+    Public Function FrpLoadSettings(Optional Provider As FrpProvider = FrpProvider.Custom) As FrpSettings
+        Dim Path = SettingsPath(Provider)
         Try
-            If Not FileUtils.Exists(SettingsPath) Then Return New FrpSettings()
-            Dim Raw = FileUtils.ReadAsString(SettingsPath)
-            If String.IsNullOrWhiteSpace(Raw) Then Return New FrpSettings()
-            Dim Data = JsonConvert.DeserializeObject(Of FrpSettings)(Raw)
-            If Data Is Nothing Then Return New FrpSettings()
-            Return Data
+            If FileUtils.Exists(Path) Then
+                Dim Raw = FileUtils.ReadAsString(Path)
+                If Not String.IsNullOrWhiteSpace(Raw) Then
+                    Dim Data = JsonConvert.DeserializeObject(Of FrpSettings)(Raw)
+                    If Data IsNot Nothing Then
+                        Data.Provider = Provider
+                        Return Data
+                    End If
+                End If
+            End If
+            '一次性迁移旧版 FrpSettings.json（避免老用户令牌丢失）
+            If FileUtils.Exists(LegacySettingsPath) Then
+                Dim LegacyRaw = FileUtils.ReadAsString(LegacySettingsPath)
+                If Not String.IsNullOrWhiteSpace(LegacyRaw) Then
+                    Dim Legacy = JsonConvert.DeserializeObject(Of FrpSettings)(LegacyRaw)
+                    If Legacy IsNot Nothing AndAlso Legacy.Provider = Provider Then
+                        Legacy.Provider = Provider
+                        FrpSaveSettings(Legacy)
+                        Return Legacy
+                    End If
+                End If
+            End If
         Catch ex As Exception
-            Logger.Warn(ex, "读取 FRP 配置失败，使用默认配置")
-            Return New FrpSettings()
+            Logger.Warn(ex, "读取 " & FrpProviderName(Provider) & " 配置失败，使用默认配置")
         End Try
+        Return New FrpSettings With {.Provider = Provider}
     End Function
 
     Public Sub FrpSaveSettings(Config As FrpSettings)
         If Config Is Nothing Then Return
         Try
-            DirectoryUtils.Create(Paths.AppDataThenName)
-            FileUtils.Write(SettingsPath, JsonConvert.SerializeObject(Config, Formatting.Indented))
+            Dim Target = SettingsPath(Config.Provider)
+            DirectoryUtils.Create(IO.Path.GetDirectoryName(Target))
+            FileUtils.Write(Target, JsonConvert.SerializeObject(Config, Formatting.Indented))
         Catch ex As Exception
             Logger.Warn(ex, "保存 FRP 配置失败")
         End Try
@@ -182,6 +236,7 @@ Public Module ModFrp
             Case FrpProvider.OpenFrp : Return "OpenFrp"
             Case FrpProvider.SakuraFrp : Return "樱花 Frp"
             Case FrpProvider.NatApp : Return "NatApp"
+            Case FrpProvider.MeFrp : Return "ME Frp"
             Case Else : Return "自定义 FRP"
         End Select
     End Function
@@ -193,13 +248,14 @@ Public Module ModFrp
             Case FrpProvider.OpenFrp : Return "openfrp"
             Case FrpProvider.SakuraFrp : Return "sakurafrp"
             Case FrpProvider.NatApp : Return "natapp"
+            Case FrpProvider.MeFrp : Return "mefrp"
             Case Else : Return "custom"
         End Select
     End Function
 
     ''' <summary>是否支持通过 API 创建 / 删除隧道。</summary>
     Public Function FrpSupportsTunnelCrud(Provider As FrpProvider) As Boolean
-        Return Provider <> FrpProvider.NatApp OrElse ModExt.IsLinkExtensionLoaded("natapp")
+        Return True
     End Function
 
     ''' <summary>当前进程架构标识。</summary>
@@ -339,7 +395,7 @@ Public Module ModFrp
     End Function
 
     ''' <summary>按服务商自动下载 frpc.exe（自定义模式下只从服务端下载）。绝不要求用户手动选文件。</summary>
-    Public Function FrpEnsureFrpc(Provider As FrpProvider) As String
+    Public Function FrpEnsureFrpc(Provider As FrpProvider, Optional Token As String = "") As String
         If String.IsNullOrWhiteSpace(FrpServerBase) Then
             Throw New Exception("尚未配置 TYW 服务端地址，无法自动下载 frpc 客户端。")
         End If
@@ -363,8 +419,8 @@ Public Module ModFrp
         'NatApp 使用专用客户端，不能回退到通用 frpc；服务端无镜像时改用官方一键脚本
         If Provider <> FrpProvider.NatApp Then
             If BackupUrl <> PrimaryUrl Then Urls.Add(BackupUrl)
-            '自定义模式严格只从服务端下载，不加第三方源
-            If Provider <> FrpProvider.Custom Then
+            '自定义 / ME Frp 优先服务端镜像，其他服务商可回退官方 frp 发布包
+            If Provider <> FrpProvider.Custom AndAlso Provider <> FrpProvider.MeFrp Then
                 Urls.Add("https://github.com/fatedier/frp/releases/latest/download/frp_0.64.0_windows_amd64.zip")
             End If
         End If
@@ -407,11 +463,11 @@ Public Module ModFrp
         'NatApp 官方客户端需要隧道 authtoken 才能拉取，服务端未镜像时回退官方一键脚本
         If Provider = FrpProvider.NatApp Then
             Try
-                Dim Settings = FrpLoadSettings()
-                Dim Token = If(Not String.IsNullOrWhiteSpace(Settings.Token), Uri.EscapeDataString(Settings.Token.Trim()), "")
-                If Token <> "" Then
+                If String.IsNullOrWhiteSpace(Token) Then Token = FrpLoadSettings(FrpProvider.NatApp).Token
+                Dim Auth = If(Not String.IsNullOrWhiteSpace(Token), Uri.EscapeDataString(Token.Trim()), "")
+                If Auth <> "" Then
                     Dim NatDir = IO.Path.GetDirectoryName(Target)
-                    Dim Script = "irm 'https://natapp.cn/get.ps1?authtoken=" & Token & "' | iex"
+                    Dim Script = "irm 'https://natapp.cn/get.ps1?authtoken=" & Auth & "' | iex"
                     Dim Psi As New ProcessStartInfo("powershell", "-NoProfile -ExecutionPolicy Bypass -Command """ & Script & """") With {
                         .WorkingDirectory = NatDir, .UseShellExecute = False, .CreateNoWindow = True}
                     Using P = Process.Start(Psi)
@@ -447,6 +503,7 @@ Public Module ModFrp
             Case FrpProvider.OpenFrp : Return FrpFetchOpen(Config)
             Case FrpProvider.SakuraFrp : Return FrpFetchSakura(Config)
             Case FrpProvider.NatApp : Return FrpFetchNatApp(Config)
+            Case FrpProvider.MeFrp : Return FrpFetchMeFrp(Config)
             Case Else : Return FrpFetchCustom()
         End Select
     End Function
@@ -653,37 +710,184 @@ Public Module ModFrp
         Return Result
     End Function
 
-    '---------- NatApp（闭源联网拓展桥接） ----------
+    '---------- NatApp（authtoken 直连 + 闭源拓展可选增强） ----------
+
+    Private Function LoadNatAppLocalTunnels() As List(Of FrpTunnelInfo)
+        Dim Result As New List(Of FrpTunnelInfo)()
+        Try
+            If File.Exists(NatAppTunnelsPath) Then
+                Dim Arr = TryCast(JToken.Parse(File.ReadAllText(NatAppTunnelsPath, Encoding.UTF8)), JArray)
+                If Arr IsNot Nothing Then
+                    For Each Item In Arr
+                        Result.Add(New FrpTunnelInfo With {
+                            .Id = JStr(Item, "id", "authtoken"),
+                            .Name = JStr(Item, "name"),
+                            .ProxyType = If(JStr(Item, "proxyType"), "tcp"),
+                            .LocalIp = If(JStr(Item, "localIp"), "127.0.0.1"),
+                            .LocalPort = JInt(Item, "localPort"),
+                            .FromLocal = True,
+                            .Enabled = True})
+                    Next
+                End If
+            End If
+        Catch ex As Exception
+            Logger.Warn(ex, "读取本地 NatApp 隧道失败")
+        End Try
+        Return Result
+    End Function
+
+    Private Sub SaveNatAppLocalTunnels(List As List(Of FrpTunnelInfo))
+        DirectoryUtils.Create(ProviderFolder(FrpProvider.NatApp))
+        Dim Arr As New JArray()
+        For Each Item In List
+            Arr.Add(New JObject From {
+                {"id", Item.Id}, {"name", Item.Name}, {"proxyType", Item.ProxyType},
+                {"localIp", Item.LocalIp}, {"localPort", Item.LocalPort}})
+        Next
+        File.WriteAllText(NatAppTunnelsPath, Arr.ToString(Formatting.Indented), Encoding.UTF8)
+    End Sub
 
     Private Function FrpFetchNatApp(Config As FrpSettings) As List(Of FrpTunnelInfo)
-        If Not FrpNatAppExtensionLoaded() Then Throw New Exception("NatApp 拓展未加载，请先联网下载并启用 NatApp 拓展")
-        Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.tunnels",
-                                       New JObject From {{"token", If(Config.Token, "")}})
         Dim Result As New List(Of FrpTunnelInfo)()
-        Dim List As JArray = Nothing
-        If Resp IsNot Nothing Then
-            List = TryCast(Resp("tunnels"), JArray)
-            If List Is Nothing Then List = TryCast(Resp("data"), JArray)
+        '扩展可用时尝试调用账户 API；失败不弹错，自动退回本地 authtoken 隧道
+        If FrpNatAppExtensionLoaded() AndAlso Not String.IsNullOrWhiteSpace(Config.Token) Then
+            Try
+                Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.tunnels",
+                                               New JObject From {{"token", Config.Token.Trim()}})
+                Dim List As JArray = Nothing
+                If Resp IsNot Nothing Then
+                    List = TryCast(Resp("tunnels"), JArray)
+                    If List Is Nothing Then List = TryCast(Resp("data"), JArray)
+                End If
+                If List IsNot Nothing Then
+                    For Each Item In List
+                        Dim Domain = JStr(Item, "domain", "custome_domain", "vip_domain")
+                        Dim Port = JInt(Item, "port", "remote_port", "tcp_port")
+                        Result.Add(New FrpTunnelInfo With {
+                            .Id = JStr(Item, "id", "tunnel_id", "authtoken"),
+                            .Name = JStr(Item, "name", "remark", "tunnel_name"),
+                            .Node = JStr(Item, "node", "server"),
+                            .ProxyType = If(JStr(Item, "protocol", "type"), "tcp"),
+                            .LocalIp = JStr(Item, "local_ip", "localaddr"),
+                            .LocalPort = JInt(Item, "local_port", "localport"),
+                            .RemoteDomain = Domain,
+                            .RemotePort = Port,
+                            .Online = JBool(Item, "online", "status"),
+                            .Enabled = True,
+                            .Raw = Item})
+                    Next
+                    If Result.Count > 0 Then Return Result
+                End If
+            Catch ex As Exception
+                Logger.Warn(ex, "NatApp 拓展隧道列表不可用，改用本地 authtoken 隧道")
+            End Try
         End If
-        If List IsNot Nothing Then
-            For Each Item In List
-                Dim Domain = JStr(Item, "domain", "custome_domain", "vip_domain")
-                Dim Port = JInt(Item, "port", "remote_port", "tcp_port")
-                Result.Add(New FrpTunnelInfo With {
-                    .Id = JStr(Item, "id", "tunnel_id", "authtoken"),
-                    .Name = JStr(Item, "name", "remark", "tunnel_name"),
-                    .Node = JStr(Item, "node", "server"),
-                    .ProxyType = If(JStr(Item, "protocol", "type"), "tcp"),
-                    .LocalIp = JStr(Item, "local_ip", "localaddr"),
-                    .LocalPort = JInt(Item, "local_port", "localport"),
-                    .RemoteDomain = Domain,
-                    .RemotePort = Port,
-                    .Online = JBool(Item, "online", "status"),
-                    .Enabled = True,
-                    .Raw = Item})
+
+        '本地隧道：直接使用 natapp -authtoken=<token>，无需账户 API
+        Dim Local = LoadNatAppLocalTunnels()
+        Dim Token = Config.Token.Trim()
+        If Token <> "" AndAlso Not Local.Any(Function(t) t.Id = Token) Then
+            Local.Insert(0, New FrpTunnelInfo With {
+                .Id = Token,
+                .Name = If(String.IsNullOrWhiteSpace(Config.NatAppName), "NatApp 隧道", Config.NatAppName.Trim()),
+                .ProxyType = "tcp",
+                .LocalIp = "127.0.0.1",
+                .LocalPort = Config.LocalPort,
+                .FromLocal = True,
+                .Enabled = True})
+        End If
+        Return Local
+    End Function
+
+    '---------- ME Frp（v5 开放 API） ----------
+
+    Private Function MeFrpRequest(Config As FrpSettings, Url As String, Body As String) As JObject
+        If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 ME Frp 访问密钥（Token）")
+        Dim Req = CType(WebRequest.Create(Url), HttpWebRequest)
+        Req.Method = If(String.IsNullOrEmpty(Body), "GET", "POST")
+        Req.Headers(HttpRequestHeader.Authorization) = "Bearer " & Config.Token.Trim()
+        Dim Json = JObject.Parse(FrpHttp(Req, Body))
+        Dim Code = JInt(Json, "code")
+        If Code <> 0 AndAlso Code <> 200 Then
+            Throw New Exception("ME Frp 返回错误：" & JStr(Json, "message", "msg", "error") & $"（{Code}）")
+        End If
+        Return Json
+    End Function
+
+    Private Function FrpFetchMeFrp(Config As FrpSettings) As List(Of FrpTunnelInfo)
+        Dim Json = MeFrpRequest(Config, "https://api.mefrp.com/api/auth/proxy/list?domainFormat=array", "")
+        Dim Data = Json("data")
+        Dim Nodes As New Dictionary(Of String, JObject)()
+        If Data IsNot Nothing AndAlso TypeOf Data("nodes") Is JArray Then
+            For Each N In CType(Data("nodes"), JArray)
+                If TypeOf N Is JObject Then Nodes(JStr(N, "nodeId")) = CType(N, JObject)
+            Next
+        End If
+        Dim Result As New List(Of FrpTunnelInfo)()
+        If Data Is Nothing OrElse Not TypeOf Data("proxies") Is JArray Then Return Result
+        For Each Item In CType(Data("proxies"), JArray)
+            Dim NodeId = JStr(Item, "nodeId")
+            Dim NodeName = NodeId
+            Dim Host = ""
+            If Nodes.ContainsKey(NodeId) Then
+                Dim N = Nodes(NodeId)
+                NodeName = JStr(N, "name", "hostname", "nodeId")
+                Host = JStr(N, "hostname")
+            End If
+            Dim Domain = ""
+            Dim DToken = Item("domain")
+            If TypeOf DToken Is JArray AndAlso CType(DToken, JArray).Count > 0 Then
+                Domain = JStr(CType(DToken, JArray)(0))
+            ElseIf TypeOf DToken Is JObject Then
+                Domain = JStr(DToken, "domain", "name")
+            Else
+                Domain = JStr(Item, "domain")
+            End If
+            If Domain = "[]" Then Domain = ""
+            Result.Add(New FrpTunnelInfo With {
+                .Id = JStr(Item, "proxyId"),
+                .Name = JStr(Item, "proxyName", "name"),
+                .Node = NodeName,
+                .NodeId = NodeId,
+                .ProxyType = JStr(Item, "proxyType", "type"),
+                .LocalIp = JStr(Item, "localIp"),
+                .LocalPort = JInt(Item, "localPort"),
+                .RemoteHost = Host,
+                .RemotePort = JInt(Item, "remotePort"),
+                .RemoteDomain = Domain,
+                .Online = JBool(Item, "isOnline"),
+                .Enabled = Not JBool(Item, "isDisabled", "isBanned"),
+                .Raw = Item})
+        Next
+        Return Result
+    End Function
+
+    ''' <summary>获取 ME Frp 节点列表（名称、hostname、nodeId），供创建隧道选择。</summary>
+    Public Function FrpFetchMeFrpNodes(Config As FrpSettings) As List(Of JObject)
+        Dim Result As New List(Of JObject)()
+        If String.IsNullOrWhiteSpace(Config.Token) Then Return Result
+        Dim Json = MeFrpRequest(Config, "https://api.mefrp.com/api/auth/proxy/list?domainFormat=array", "")
+        Dim Nodes = Json("data")?("nodes")
+        If TypeOf Nodes Is JArray Then
+            For Each Item In CType(Nodes, JArray)
+                If TypeOf Item Is JObject Then Result.Add(CType(Item, JObject))
             Next
         End If
         Return Result
+    End Function
+
+    ''' <summary>从 ME Frp 官方接口获取单条隧道的 frpc 配置（TOML / INI）。</summary>
+    Public Function FrpMeFrpConfig(Config As FrpSettings, Tunnel As FrpTunnelInfo, LegacyIni As Boolean) As String
+        Try
+            Dim Body As New JObject From {
+                {"proxyId", JIntFromString(Tunnel.Id)},
+                {"format", If(LegacyIni, "ini", "toml")}}
+            Dim Json = MeFrpRequest(Config, "https://api.mefrp.com/api/auth/proxy/config", Body.ToString(Formatting.None))
+            Return JStr(Json("data"), "config")
+        Catch ex As Exception
+            Logger.Warn(ex, "从 ME Frp 拉取隧道配置失败，改用本地生成配置")
+            Return ""
+        End Try
     End Function
 
     '---------- 隧道创建 / 删除 ----------
@@ -779,12 +983,46 @@ Public Module ModFrp
                 Return "樱花 Frp 隧道已创建：" & Draft.Name
 
             Case FrpProvider.NatApp
-                If Not FrpNatAppExtensionLoaded() Then Throw New Exception("NatApp 拓展未加载")
-                Dim P As New JObject From {{"token", If(Config.Token, "")}, {"name", Draft.Name},
-                                           {"local_ip", Draft.LocalIp}, {"local_port", Draft.LocalPort},
-                                           {"protocol", Draft.ProxyType}}
-                Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.create", P)
-                Return "NatApp 隧道已创建：" & JStr(Resp, "name", "message", "msg", Draft.Name)
+                If String.IsNullOrWhiteSpace(Draft.RemoteHost) Then Draft.RemoteHost = Config.Token.Trim()
+                If String.IsNullOrWhiteSpace(Draft.RemoteHost) Then Throw New Exception("请先填写 NatApp 隧道的 authtoken")
+                If FrpNatAppExtensionLoaded() Then
+                    Try
+                        Dim P As New JObject From {{"token", Config.Token.Trim()}, {"name", Draft.Name},
+                                                   {"local_ip", Draft.LocalIp}, {"local_port", Draft.LocalPort},
+                                                   {"protocol", Draft.ProxyType}}
+                        Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.create", P)
+                        Return "NatApp 隧道已创建：" & JStr(Resp, "name", "message", "msg", Draft.Name)
+                    Catch ex As Exception
+                        Logger.Warn(ex, "NatApp 拓展创建失败，改用本地隧道")
+                    End Try
+                End If
+                Dim List = LoadNatAppLocalTunnels()
+                If List.Any(Function(t) t.Id = Draft.RemoteHost) Then Throw New Exception("已存在相同 authtoken 的本地 NatApp 隧道")
+                List.Add(New FrpTunnelInfo With {
+                    .Id = Draft.RemoteHost,
+                    .Name = Draft.Name,
+                    .ProxyType = If(String.IsNullOrWhiteSpace(Draft.ProxyType), "tcp", Draft.ProxyType),
+                    .LocalIp = If(String.IsNullOrWhiteSpace(Draft.LocalIp), "127.0.0.1", Draft.LocalIp),
+                    .LocalPort = Draft.LocalPort,
+                    .FromLocal = True})
+                SaveNatAppLocalTunnels(List)
+                Return "已添加本地 NatApp 隧道：" & Draft.Name
+
+            Case FrpProvider.MeFrp
+                If String.IsNullOrWhiteSpace(Draft.NodeId) Then Throw New Exception("请先选择 ME Frp 节点")
+                Dim Body As New JObject From {
+                    {"nodeId", JIntFromString(Draft.NodeId)},
+                    {"proxyName", Draft.Name},
+                    {"proxyType", Draft.ProxyType.ToLowerInvariant()},
+                    {"localIp", If(String.IsNullOrWhiteSpace(Draft.LocalIp), "127.0.0.1", Draft.LocalIp)},
+                    {"localPort", Draft.LocalPort},
+                    {"remotePort", Draft.RemotePort},
+                    {"domain", If(Draft.ProxyType.ToLowerInvariant() = "http" OrElse Draft.ProxyType.ToLowerInvariant() = "https",
+                                  New JArray(Draft.Domain), "")},
+                    {"useEncryption", Draft.Encryption},
+                    {"useCompression", Draft.Compression}}
+                MeFrpRequest(Config, "https://api.mefrp.com/api/auth/proxy/create", Body.ToString(Formatting.None))
+                Return "ME Frp 隧道已创建：" & Draft.Name
         End Select
         Return ""
     End Function
@@ -829,9 +1067,24 @@ Public Module ModFrp
                 Return "已删除 CHMLFrp 隧道：" & Tunnel.DisplayName
 
             Case FrpProvider.NatApp
-                Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.delete",
-                                                New JObject From {{"token", If(Config.Token, "")}, {"id", Tunnel.Id}})
-                Return "已删除 NatApp 隧道：" & Tunnel.DisplayName
+                If FrpNatAppExtensionLoaded() AndAlso Not Tunnel.FromLocal Then
+                    Try
+                        ModExt.CallExtension("com.tyw.frp.natapp", "natapp.delete",
+                                             New JObject From {{"token", Config.Token.Trim()}, {"id", Tunnel.Id}})
+                        Return "已删除 NatApp 隧道：" & Tunnel.DisplayName
+                    Catch ex As Exception
+                        Logger.Warn(ex, "NatApp 拓展删除失败，改用本地删除")
+                    End Try
+                End If
+                Dim List = LoadNatAppLocalTunnels()
+                List.RemoveAll(Function(t) t.Id = Tunnel.Id)
+                SaveNatAppLocalTunnels(List)
+                Return "已删除本地 NatApp 隧道：" & Tunnel.DisplayName
+
+            Case FrpProvider.MeFrp
+                Dim Body As New JObject From {{"proxyId", JIntFromString(Tunnel.Id)}}
+                MeFrpRequest(Config, "https://api.mefrp.com/api/auth/proxy/delete", Body.ToString(Formatting.None))
+                Return "已删除 ME Frp 隧道：" & Tunnel.DisplayName
         End Select
         Return ""
     End Function
@@ -941,11 +1194,12 @@ Public Module ModFrp
         If Config Is Nothing Then Throw New Exception("FRP 配置为空")
         If Tunnel Is Nothing Then Throw New Exception("请先选择一条隧道")
 
-        Dim Exe = FrpEnsureFrpc(Config.Provider)
+        Dim Exe = FrpEnsureFrpc(Config.Provider, Config.Token)
         DirectoryUtils.Create(WorkFolder)
         Dim Args As String = ""
         Dim ConfigPath As String = ""
         Dim WorkDir As String = IO.Path.GetDirectoryName(Exe)
+        Dim LegacyIni = ArchKey = "x86"
 
         Select Case Config.Provider
             Case FrpProvider.OpenFrp
@@ -954,20 +1208,31 @@ Public Module ModFrp
                 Args = "-f " & FrpQuote(Tunnel.Id)
             Case FrpProvider.NatApp
                 Dim Auth = If(Not String.IsNullOrWhiteSpace(Tunnel.Id), Tunnel.Id, Config.Token.Trim())
+                If String.IsNullOrWhiteSpace(Auth) Then Throw New Exception("请先填写 NatApp 隧道的 authtoken")
                 Args = "-authtoken=" & FrpQuote(Auth)
+            Case FrpProvider.MeFrp
+                Dim Ini = FrpMeFrpConfig(Config, Tunnel, LegacyIni)
+                If String.IsNullOrWhiteSpace(Ini) Then Ini = FrpBuildIni(Config, Tunnel)
+                ConfigPath = FrpTunnelConfigPath(Config.Provider, Tunnel, LegacyIni OrElse Ini.Contains("server_addr"))
+                DirectoryUtils.Create(IO.Path.GetDirectoryName(ConfigPath))
+                FileUtils.Write(ConfigPath, Ini)
+                Args = "-c " & FrpQuote(ConfigPath)
+                WorkDir = IO.Path.GetDirectoryName(ConfigPath)
             Case FrpProvider.ChmlFrp
                 Dim Ini = FrpChmlFrpConfig(Config, Tunnel)
                 If String.IsNullOrWhiteSpace(Ini) Then Ini = FrpBuildIni(Config, Tunnel)
-                ConfigPath = WorkFolder & If(Ini.Contains("server_addr"), "chmlfrp.ini", "chmlfrp.toml")
+                ConfigPath = FrpTunnelConfigPath(Config.Provider, Tunnel, Ini.Contains("server_addr"))
+                DirectoryUtils.Create(IO.Path.GetDirectoryName(ConfigPath))
                 FileUtils.Write(ConfigPath, Ini)
                 Args = "-c " & FrpQuote(ConfigPath)
-                WorkDir = WorkFolder
+                WorkDir = IO.Path.GetDirectoryName(ConfigPath)
             Case Else
                 Dim Ini = FrpBuildIni(Config, Tunnel)
-                ConfigPath = WorkFolder & If(ArchKey = "x86", "custom.ini", "custom.toml")
+                ConfigPath = FrpTunnelConfigPath(Config.Provider, Tunnel, LegacyIni)
+                DirectoryUtils.Create(IO.Path.GetDirectoryName(ConfigPath))
                 FileUtils.Write(ConfigPath, Ini)
                 Args = "-c " & FrpQuote(ConfigPath)
-                WorkDir = WorkFolder
+                WorkDir = IO.Path.GetDirectoryName(ConfigPath)
         End Select
 
         Dim Info As New ProcessStartInfo With {

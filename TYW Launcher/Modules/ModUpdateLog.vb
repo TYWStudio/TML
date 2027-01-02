@@ -7,6 +7,19 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 281 '1.1.67 正式版
+                Return ("1.1.67", New String() {
+                    "修复所有 FRP 服务商共用同一配置导致令牌互相覆盖、出现「无效的登录状态」的问题：每个服务商使用独立配置文件与独立 frpc 配置文件",
+                    "所有令牌输入框失焦后自动以圆点隐藏，点击即可编辑；进入或切换 FRP 页面不再因空令牌反复弹出错误框",
+                    "NatApp 页面改为始终可填写隧道 authtoken 并直接启动，闭源联网拓展降级为可选的账户隧道管理增强",
+                    "FRP 集合页新增 ME Frp（幻缘映射 v5 API）：支持拉取隧道与节点、创建/删除隧道并自动生成独立 frpc 配置"})
+            Case 282 '1.1.67 快照版
+                Return ("1.1.67 快照版", New String() {
+                    "与正式版同步：FRP 独立配置、令牌隐藏、NatApp 直连与 ME Frp 接入"})
+            Case 283 '1.1.67 内测版
+                Return ("1.1.67 内测版", New String() {
+                    "与正式版同源：验证 FRP 独立配置与 ME Frp API",
+                    "内测版不提供自动更新"})
             Case 278 '1.1.66 正式版
                 Return ("1.1.66", New String() {
                     "联机新增 VoxLink 联机：免模组、免端口映射 P2P 房间，支持创建房间、输入房间码加入、公开大厅、ModSync 模式与官方图形界面",

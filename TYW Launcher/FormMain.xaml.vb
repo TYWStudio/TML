@@ -1204,6 +1204,7 @@ Public Class FormMain
         LinkFrpOpen = 5
         LinkFrpSakura = 6
         LinkFrpNatApp = 7
+        LinkFrpMeFrp = 8
         OtherHelp = 0
         OtherAbout = 1
         OtherTest = 2

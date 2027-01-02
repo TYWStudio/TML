@@ -360,6 +360,9 @@
     <Compile Include="Pages\PageLink\PageFrpNatApp.xaml.vb">
       <DependentUpon>PageFrpNatApp.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Pages\PageLink\PageFrpMeFrp.xaml.vb">
+      <DependentUpon>PageFrpMeFrp.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Pages\PageLink\PageLinkMain.xaml.vb">
       <DependentUpon>PageLinkMain.xaml</DependentUpon>
     </Compile>
@@ -682,6 +685,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Pages\PageLink\PageFrpNatApp.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Pages\PageLink\PageFrpMeFrp.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

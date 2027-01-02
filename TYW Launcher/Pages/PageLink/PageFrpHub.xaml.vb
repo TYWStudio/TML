@@ -9,7 +9,7 @@ Public Class PageFrpHub
     Private IsSwitching As Boolean = False
 
     Private Sub CatCheck(sender As Object, e As RouteEventArgs) Handles ItemFrpCustom.Check,
-        ItemFrpChml.Check, ItemFrpOpen.Check, ItemFrpSakura.Check, ItemFrpNatApp.Check
+        ItemFrpChml.Check, ItemFrpOpen.Check, ItemFrpSakura.Check, ItemFrpNatApp.Check, ItemFrpMeFrp.Check
         If IsSwitching OrElse sender Is Nothing OrElse sender.Tag Is Nothing Then Return
         ShowSub(Val(sender.Tag))
     End Sub
@@ -19,7 +19,7 @@ Public Class PageFrpHub
         If PanFrpContent.Children.Count = 0 Then ShowSub(CurrentSub)
     End Sub
 
-    ''' <summary>切换到某个 FRP 服务商子页面（0 自定义 / 1 CHML / 2 Open / 3 樱花 / 4 NatApp）。</summary>
+    ''' <summary>切换到某个 FRP 服务商子页面（0 自定义 / 1 CHML / 2 Open / 3 樱花 / 4 NatApp / 5 ME Frp）。</summary>
     Public Sub ShowSub(Id As Integer)
         Dim Target As MyPageRight = Nothing
         Select Case Id
@@ -36,11 +36,11 @@ Public Class PageFrpHub
                 If FrmFrpSakura Is Nothing Then FrmFrpSakura = New PageFrpSakura
                 Target = FrmFrpSakura
             Case 4
-                If Not ModFrp.FrpNatAppExtensionLoaded() Then Id = 0 : Target = FrmFrpCustom
-                If Id = 4 Then
-                    If FrmFrpNatApp Is Nothing Then FrmFrpNatApp = New PageFrpNatApp
-                    Target = FrmFrpNatApp
-                End If
+                If FrmFrpNatApp Is Nothing Then FrmFrpNatApp = New PageFrpNatApp
+                Target = FrmFrpNatApp
+            Case 5
+                If FrmFrpMeFrp Is Nothing Then FrmFrpMeFrp = New PageFrpMeFrp
+                Target = FrmFrpMeFrp
             Case Else
                 Id = 0
                 If FrmFrpCustom Is Nothing Then FrmFrpCustom = New PageFrpCustom
@@ -56,6 +56,7 @@ Public Class PageFrpHub
             ItemFrpOpen.Checked = (Id = 2)
             ItemFrpSakura.Checked = (Id = 3)
             ItemFrpNatApp.Checked = (Id = 4)
+            ItemFrpMeFrp.Checked = (Id = 5)
         Finally
             IsSwitching = False
         End Try
@@ -64,15 +65,10 @@ Public Class PageFrpHub
         PanFrpContent.Children.Add(Target)
     End Sub
 
-    ''' <summary>NatApp 只在闭源拓展加载后出现；卸载后自动退回自定义 FRP。</summary>
+    ''' <summary>所有服务商始终可见；NatApp 拓展状态由其子页显示。</summary>
     Public Sub UpdateExtensions()
         If ItemFrpNatApp Is Nothing Then Return
-        If ModFrp.FrpNatAppExtensionLoaded() Then
-            ItemFrpNatApp.Visibility = Visibility.Visible
-        Else
-            If CurrentSub = 4 Then ShowSub(0)
-            ItemFrpNatApp.Visibility = Visibility.Collapsed
-        End If
+        ItemFrpNatApp.Visibility = Visibility.Visible
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh
@@ -83,6 +79,7 @@ Public Class PageFrpHub
             Case 2 : FrmFrpOpen?.Refresh()
             Case 3 : FrmFrpSakura?.Refresh()
             Case 4 : FrmFrpNatApp?.Refresh()
+            Case 5 : FrmFrpMeFrp?.Refresh()
         End Select
     End Sub
 

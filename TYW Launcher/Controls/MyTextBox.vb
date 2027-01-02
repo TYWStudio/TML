@@ -6,6 +6,75 @@ Public Class MyTextBox
 
     Public Property HasBackground As Boolean = True
     Public Property ShowValidateResult As Boolean = True
+
+    ''' <summary>密钥输入框：失焦时以圆点隐藏真实内容，聚焦时恢复明文编辑。</summary>
+    Public Property IsSecret As Boolean
+        Get
+            Return CBool(GetValue(IsSecretProperty))
+        End Get
+        Set(value As Boolean)
+            SetValue(IsSecretProperty, value)
+        End Set
+    End Property
+    Public Shared ReadOnly IsSecretProperty As DependencyProperty =
+        DependencyProperty.Register("IsSecret", GetType(Boolean), GetType(MyTextBox), New PropertyMetadata(False,
+        Sub(t As MyTextBox, e As DependencyPropertyChangedEventArgs)
+            t.ApplySecretMask()
+        End Sub))
+
+    Private SecretRealText As String = ""
+    Private IsApplyingSecret As Boolean = False
+    Private Const SecretDot As Char = ChrW(8226)
+
+    Private Function IsSecretMask(Value As String) As Boolean
+        If String.IsNullOrEmpty(Value) Then Return False
+        For Each Ch As Char In Value
+            If Ch <> SecretDot AndAlso Ch <> "."c Then Return False
+        Next
+        Return True
+    End Function
+
+    Private Sub ApplySecretMask()
+        If Not IsSecret OrElse IsApplyingSecret Then Return
+        If IsFocused Then
+            If SecretRealText <> "" AndAlso Text <> SecretRealText Then
+                IsApplyingSecret = True
+                Try
+                    Text = SecretRealText
+                Finally
+                    IsApplyingSecret = False
+                End Try
+            End If
+            Return
+        End If
+        If Not IsLoaded Then Return
+        If Text <> "" AndAlso Not IsSecretMask(Text) Then
+            SecretRealText = Text
+            IsApplyingSecret = True
+            Try
+                Text = New String(SecretDot, Math.Min(SecretRealText.Length, 24))
+            Finally
+                IsApplyingSecret = False
+            End Try
+        End If
+    End Sub
+
+    Private Sub MyTextBox_SecretGotFocus(sender As Object, e As RoutedEventArgs) Handles Me.GotFocus
+        If Not IsSecret OrElse IsApplyingSecret Then Return
+        If SecretRealText <> "" AndAlso Text <> SecretRealText Then
+            IsApplyingSecret = True
+            Try
+                Text = SecretRealText
+            Finally
+                IsApplyingSecret = False
+            End Try
+        End If
+    End Sub
+
+    Private Sub MyTextBox_SecretLostFocus(sender As Object, e As RoutedEventArgs) Handles Me.LostFocus
+        ApplySecretMask()
+    End Sub
+
     Public Property CornerRadius As CornerRadius
         Get
             Return GetValue(CornerRadiusProperty)
@@ -216,8 +285,19 @@ Public Class MyTextBox
         Sub(t As MyTextBox, e As DependencyPropertyChangedEventArgs)
             If t.labHint IsNot Nothing Then t.labHint.Text = If(t.Text = "", t.HintText, "")
         End Sub))
+    Private Sub MyTextBox_SecretLoaded() Handles Me.Loaded
+        ApplySecretMask()
+    End Sub
+
     Private Sub MyTextBox_TextChanged(sender As MyTextBox, e As TextChangedEventArgs) Handles Me.TextChanged
         Try
+            If IsSecret AndAlso Not IsApplyingSecret Then
+                If IsFocused Then
+                    SecretRealText = Text
+                ElseIf Text = "" Then
+                    SecretRealText = ""
+                End If
+            End If
             '改变提示文本
             If labHint IsNot Nothing Then labHint.Text = If(Text = "", HintText, "")
             '改变输入记录

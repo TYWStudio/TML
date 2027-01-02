@@ -76,7 +76,7 @@ Public MustInherit Class PageFrpBase
     End Function
 
     Protected Sub PageLoadedBase() Handles Me.Loaded
-        Config = FrpLoadSettings()
+        Config = FrpLoadSettings(CurrentProvider)
         Config.Provider = CurrentProvider
         IsUiLoading = True
         Try
@@ -95,12 +95,20 @@ Public MustInherit Class PageFrpBase
         RemoveHandler StatusTimer.Tick, AddressOf StatusTimer_Tick
     End Sub
 
+    ''' <summary>默认不在进入页面时自动请求服务商 API，避免旧令牌或空令牌触发报错弹窗。</summary>
     Protected Overridable Function CanFetchOnLoad() As Boolean
-        Return Not String.IsNullOrWhiteSpace(Config.Token) OrElse CurrentProvider = FrpProvider.Custom
+        Return CurrentProvider = FrpProvider.Custom
     End Function
 
+    ''' <summary>是否需要访问密钥才能调用服务商 API（自定义 / NatApp 支持本地隧道）。</summary>
+    Protected Overridable ReadOnly Property RequiresTokenForApi As Boolean
+        Get
+            Return CurrentProvider <> FrpProvider.Custom AndAlso CurrentProvider <> FrpProvider.NatApp
+        End Get
+    End Property
+
     Public Sub Refresh() Implements IRefreshable.Refresh
-        Config = FrpLoadSettings()
+        Config = FrpLoadSettings(CurrentProvider)
         Config.Provider = CurrentProvider
         IsUiLoading = True
         Try
@@ -108,7 +116,7 @@ Public MustInherit Class PageFrpBase
         Finally
             IsUiLoading = False
         End Try
-        FetchTunnels(False, True)
+        FetchTunnels(False, False)
     End Sub
 
     ''' <summary>子类在 XAML 中放一个 Name="PanCommon" 的 StackPanel，由基类填充公共区块。</summary>
@@ -247,9 +255,16 @@ Public MustInherit Class PageFrpBase
     End Sub
 
     Public Sub FetchTunnels(ShowSuccessHint As Boolean, ShowFailureBox As Boolean)
-        Dim Snapshot = FrpLoadSettings()
+        Dim Snapshot = FrpLoadSettings(CurrentProvider)
         Snapshot.Provider = CurrentProvider
         Dim ProviderName = FrpProviderName(Snapshot.Provider)
+        If RequiresTokenForApi AndAlso String.IsNullOrWhiteSpace(Snapshot.Token) Then
+            AllTunnels.Clear()
+            SelectedTunnel = Nothing
+            RenderTunnels("请先填写并保存 " & ProviderName & " 访问令牌，再获取隧道")
+            If ShowSuccessHint Then Hint("请先填写并保存 " & ProviderName & " 访问令牌", Log:=False)
+            Return
+        End If
         RunInNewThread(Sub()
                         Try
                             Dim Tunnels = ModFrp.FrpFetchTunnels(Snapshot)
@@ -268,12 +283,12 @@ Public MustInherit Class PageFrpBase
                             RunInUi(Sub()
                                         AllTunnels.Clear()
                                         SelectedTunnel = Nothing
-                                        RenderTunnels()
+                                        RenderTunnels("获取失败，请检查令牌与网络")
                                         If ShowFailureBox Then MyMsgBox("获取 " & ProviderName & " 隧道列表失败：" & ex.Message, "FRP 隧道", "确定")
                                     End Sub)
                         End Try
                     End Sub, "FRP Fetch " & ProviderName)
-        If ShowNodeField Then
+        If ShowNodeField AndAlso (Not RequiresTokenForApi OrElse Not String.IsNullOrWhiteSpace(Snapshot.Token)) Then
             RunInNewThread(Sub()
                             Try
                                 Dim Nodes = FetchNodes()
@@ -294,10 +309,10 @@ Public MustInherit Class PageFrpBase
         End If
     End Sub
 
-    Protected Sub RenderTunnels()
+    Protected Sub RenderTunnels(Optional EmptyHint As String = "")
         If PanList Is Nothing Then Return
         PanList.Children.Clear()
-        LabCount.Text = If(AllTunnels.Count = 0, "暂无隧道", $"共 {AllTunnels.Count} 条隧道")
+        LabCount.Text = If(AllTunnels.Count = 0, If(String.IsNullOrWhiteSpace(EmptyHint), "暂无隧道", EmptyHint), $"共 {AllTunnels.Count} 条隧道")
         For Each Tunnel In AllTunnels
             If Not Tunnel.Enabled Then Continue For
             Dim Item As New MyListItem With {
@@ -336,8 +351,9 @@ Public MustInherit Class PageFrpBase
             .LocalPort = Val(TextNewLocalPort.Text.Trim()),
             .RemotePort = If(ShowRemotePortField, Val(TextNewRemotePort.Text.Trim()), 0),
             .Domain = If(TextNewDomain IsNot Nothing, TextNewDomain.Text.Trim(), "")}
-        If Draft.Name = "" Then Draft.Name = "TYW-Minecraft"
+        If Draft.Name = "" Then Draft.Name = If(CurrentProvider = FrpProvider.NatApp, "NatApp 隧道", "TYW-Minecraft")
         If Draft.LocalPort <= 0 Then Draft.LocalPort = 25565
+        If CurrentProvider = FrpProvider.NatApp Then Draft.RemoteHost = If(Config.Token, "").Trim()
         'OpenFrp / SakuraFrp 节点下拉显示名称，这里尝试匹配 API 节点 ID
         If Not String.IsNullOrWhiteSpace(Draft.Node) AndAlso ComboNode IsNot Nothing Then
             Dim Idx = ComboNode.SelectedIndex

@@ -399,6 +399,7 @@ EndHint:
     Public FrmFrpOpen As PageFrpOpen
     Public FrmFrpSakura As PageFrpSakura
     Public FrmFrpNatApp As PageFrpNatApp
+    Public FrmFrpMeFrp As PageFrpMeFrp
     Public FrmServerList As PageServerList
 
     '下载页面声明

@@ -63,15 +63,15 @@ Public Module ModApp
         Get
             If ModPlatform.IsMac Then
                 Select Case Channel
-                    Case LauncherChannel.Snapshot : Return "1.1.66-snapshot"
-                    Case LauncherChannel.Beta : Return "1.1.66-beta"
-                    Case Else : Return "1.1.66"
+                    Case LauncherChannel.Snapshot : Return "1.1.67-snapshot"
+                    Case LauncherChannel.Beta : Return "1.1.67-beta"
+                    Case Else : Return "1.1.67"
                 End Select
             End If
             Select Case Channel
-                Case LauncherChannel.Snapshot : Return "1.1.66-snapshot"
-                Case LauncherChannel.Beta : Return "1.1.66-beta"
-                Case Else : Return "1.1.66"
+                Case LauncherChannel.Snapshot : Return "1.1.67-snapshot"
+                Case LauncherChannel.Beta : Return "1.1.67-beta"
+                Case Else : Return "1.1.67"
             End Select
         End Get
     End Property

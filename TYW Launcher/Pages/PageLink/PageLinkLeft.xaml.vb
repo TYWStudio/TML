@@ -36,6 +36,10 @@ Public Class PageLinkLeft
                 If FrmFrpHub Is Nothing Then FrmFrpHub = New PageFrpHub
                 FrmFrpHub.ShowSub(4)
                 Return FrmFrpHub
+            Case FormMain.PageSubType.LinkFrpMeFrp
+                If FrmFrpHub Is Nothing Then FrmFrpHub = New PageFrpHub
+                FrmFrpHub.ShowSub(5)
+                Return FrmFrpHub
             Case Else
                 Throw New Exception("未知的联机子页面种类：" & ID)
         End Select
@@ -88,10 +92,9 @@ Public Class PageLinkLeft
                 ItemVoxLink.Checked = True
             Case FormMain.PageSubType.LinkFrpCustom, FormMain.PageSubType.LinkFrpChml,
                  FormMain.PageSubType.LinkFrpOpen, FormMain.PageSubType.LinkFrpSakura,
-                 FormMain.PageSubType.LinkFrpNatApp
+                 FormMain.PageSubType.LinkFrpNatApp, FormMain.PageSubType.LinkFrpMeFrp
                 Dim SubId = CInt(PageID) - CInt(FormMain.PageSubType.LinkFrpCustom)
                 If FrmFrpHub Is Nothing Then FrmFrpHub = New PageFrpHub
-                If PageID = FormMain.PageSubType.LinkFrpNatApp AndAlso Not ModFrp.FrpNatAppExtensionLoaded() Then SubId = 0
                 FrmFrpHub.ShowSub(SubId)
                 If PageID <> FormMain.PageSubType.LinkFrpHub Then PageChange(FormMain.PageSubType.LinkFrpHub)
                 FrmFrpHub.Refresh()

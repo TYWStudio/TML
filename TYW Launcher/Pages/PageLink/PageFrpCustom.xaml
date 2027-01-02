@@ -30,7 +30,7 @@
                             <ColumnDefinition Width="1*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="认证令牌" VerticalAlignment="Center" />
-                        <local:MyTextBox x:Name="TextToken" Grid.Column="1" Height="28" HintText="auth.token（可选）" Margin="0,0,10,0" />
+                        <local:MyTextBox x:Name="TextToken" IsSecret="True" Grid.Column="1" Height="28" HintText="auth.token（可选）" Margin="0,0,10,0" />
                         <TextBlock Grid.Column="2" Text="认证用户" VerticalAlignment="Center" />
                         <local:MyTextBox x:Name="TextUser" Grid.Column="3" Height="28" HintText="可选" />
                     </Grid>

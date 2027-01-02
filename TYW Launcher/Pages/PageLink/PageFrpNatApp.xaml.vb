@@ -18,21 +18,24 @@ Public Class PageFrpNatApp
     End Property
     Protected Overrides ReadOnly Property CreateSectionTitle As String
         Get
-            Return "创建 NatApp 隧道（拓展 API）"
+            Return "添加本地 NatApp 隧道（authtoken）"
         End Get
     End Property
 
     Protected Overrides Sub LoadProviderUi()
         TextToken.Text = If(Config.Token, "")
+        TextNatName.Text = If(Config.NatAppName, "")
+        If LabNodeHint IsNot Nothing Then LabNodeHint.Text = "创建隧道会使用上方填写的隧道 authtoken；本地端口请在 natapp.cn 隧道配置中设置。"
         UpdateExtStatus()
     End Sub
 
     Protected Overrides Sub SaveProviderUi()
         Config.Token = TextToken.Text.Trim()
+        Config.NatAppName = TextNatName.Text.Trim()
     End Sub
 
     Protected Overrides Function CanFetchOnLoad() As Boolean
-        Return ModFrp.FrpNatAppExtensionLoaded()
+        Return False
     End Function
 
     Private Sub UpdateExtStatus()
@@ -58,7 +61,7 @@ Public Class PageFrpNatApp
                             RunInUi(Sub()
                                         UpdateExtStatus()
                                         Hint("NatApp 拓展已加载：" & Label, Log:=False)
-                                        FetchTunnels(True, True)
+                                        FetchTunnels(False, False)
                                         FrmFrpHub?.UpdateExtensions()
                                     End Sub)
                         Catch ex As Exception

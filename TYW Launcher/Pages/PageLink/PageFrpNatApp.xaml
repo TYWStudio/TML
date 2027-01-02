@@ -6,24 +6,34 @@
     PanScroll="PanBack">
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel Margin="25,10,25,25" Name="PanMain">
-            <local:MyCard Margin="0,15,0,15" Title="NatApp · 闭源联网拓展">
+            <local:MyCard Margin="0,15,0,15" Title="NatApp · 隧道 authtoken 直连（拓展增强）">
                 <StackPanel Margin="20,44,18,20">
                     <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.75" Margin="0,0,0,10"
-                               Text="NatApp 以闭源联网拓展形式加载，源码不随启动器发布。拓展加载后自动开放隧道 API 与客户端自动下载；未加载时不会显示此服务商。" />
-                    <Grid Margin="0,0,0,10" Height="30">
-                        <TextBlock x:Name="LabExtStatus" Text="拓展状态：检测中……" VerticalAlignment="Center" FontSize="13" />
-                        <local:MyButton x:Name="BtnLoadExt" MinWidth="150" Text="联网加载拓展" Padding="13,0" HorizontalAlignment="Right" ColorType="Highlight" />
+                               Text="填写隧道 authtoken 即可直接启动（本地端口在 natapp.cn 隧道配置中设置），客户端由启动器首次使用时自动下载。下方的闭源联网拓展仅用于增强账户隧道管理，未安装也不影响基本联机。" />
+                    <Grid Margin="0,0,0,10" Height="28">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="90" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="隧道令牌" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TextToken" IsSecret="True" Grid.Column="1" Height="28" HintText="natapp.cn 隧道列表中的 authtoken" />
                     </Grid>
                     <Grid Margin="0,0,0,10" Height="28">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="90" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="用户令牌" VerticalAlignment="Center" />
-                        <local:MyTextBox x:Name="TextToken" Grid.Column="1" Height="28" HintText="NatApp 账户 Token / API Key（可选，用于创建与删除隧道）" />
+                        <TextBlock Grid.Column="0" Text="隧道备注" VerticalAlignment="Center" />
+                        <local:MyTextBox x:Name="TextNatName" Grid.Column="1" Height="28" HintText="可选，仅用于本地显示" />
+                    </Grid>
+                    <TextBlock TextWrapping="Wrap" FontSize="11" Opacity="0.6" Margin="0,0,0,10"
+                               Text="令牌输入框在失焦时自动以圆点隐藏，点击输入框即可编辑。" />
+                    <Grid Margin="0,0,0,10" Height="30">
+                        <TextBlock x:Name="LabExtStatus" Text="拓展状态：检测中……" VerticalAlignment="Center" FontSize="13" />
+                        <local:MyButton x:Name="BtnLoadExt" MinWidth="150" Text="联网加载拓展" Padding="13,0" HorizontalAlignment="Right" />
                     </Grid>
                     <Grid Margin="0,8,0,0" Height="32">
-                        <local:MyButton x:Name="BtnSave" MinWidth="110" Text="保存配置" Padding="13,0" HorizontalAlignment="Left" />
+                        <local:MyButton x:Name="BtnSave" MinWidth="110" Text="保存配置" Padding="13,0" HorizontalAlignment="Left" ColorType="Highlight" />
                     </Grid>
                 </StackPanel>
             </local:MyCard>
