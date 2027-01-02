@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 260 '1.1.60 正式版
+                Return ("1.1.60", New String() {
+                    "报错自动上报改为先向服务端申请随机编号（如 A3F9-72C1-9E04），编号写入上报 txt 标题与编号行",
+                    "服务端保存的报错文件名与记录同步带上该编号，离线缓存的报错也会在联网补报时领取编号"})
+            Case 261 '1.1.60 快照版
+                Return ("1.1.60 快照版", New String() {
+                    "与正式版同步：服务端分发随机上报编号并写入报错标题"})
+            Case 262 '1.1.60 内测版
+                Return ("1.1.60 内测版", New String() {
+                    "与正式版同源：验证服务端分发随机上报编号",
+                    "内测版不提供自动更新"})
             Case 257 '1.1.59 正式版
                 Return ("1.1.59", New String() {
                     "版本隔离适配：未开启版本隔离时读取 .minecraft 根目录的 saves 与 servers.dat，开启时读取该版本隔离目录内的对应文件",

@@ -745,6 +745,9 @@ Friend Module ModSecret
     '上报缓存的锁：避免多线程同时补报造成重复发送
     Private ReadOnly ReportLock As New Object
 
+    ''' <summary>上报标题/编号行里的占位符；真实编号在发送前由服务端分发并替换，离线时也不会由客户端自造编号。</summary>
+    Private Const ReportIdToken As String = "{TYW_REPORT_ID}"
+
     ''' <summary>
     ''' 离线上报缓存目录：启动器所在目录\TYW Launcher\temp\。
     ''' 没网或连不上服务端时先存这里，联网后自动补报，上报成功后删除。
@@ -779,6 +782,46 @@ Friend Module ModSecret
         Catch
             Return 0
         End Try
+    End Function
+
+    ''' <summary>
+    ''' 向服务端申请一个随机上报编号（GET /reportid?ident=设备码）。
+    ''' 编号只由服务端生成并记录到 ReportIds.txt，返回空字符串表示服务端暂不可达。
+    ''' </summary>
+    Friend Function FetchServerReportId() As String
+        If IsPreBuild OrElse String.IsNullOrWhiteSpace(ServerAddress) Then Return ""
+        Try
+            '直接用轻量 HttpWebRequest，不走 ServerRequest：避免网络失败时的日志再次触发上报（递归）
+            Dim Req As System.Net.HttpWebRequest = CType(System.Net.WebRequest.Create(ServerAddress & "reportid?ident=" & Uri.EscapeDataString(DeviceCode)), System.Net.HttpWebRequest)
+            Req.Method = "GET"
+            Req.Timeout = 8000
+            Dim Raw As String
+            Using Resp = Req.GetResponse()
+                Using Reader As New System.IO.StreamReader(Resp.GetResponseStream(), System.Text.Encoding.UTF8)
+                    Raw = Reader.ReadToEnd()
+                End Using
+            End Using
+            Dim Json As Newtonsoft.Json.Linq.JObject = Newtonsoft.Json.Linq.JObject.Parse(Raw)
+            If Json("ok") IsNot Nothing AndAlso CBool(Json("ok")) AndAlso Json("id") IsNot Nothing Then
+                Dim Id As String = Json("id").ToString().Trim()
+                If Id <> "" Then Return Id
+            End If
+        Catch
+            '连不上服务端时保留缓存，等联网后再补报，绝不在客户端自造编号
+        End Try
+        Return ""
+    End Function
+
+    ''' <summary>把服务端分发的编号替换进上报标题与编号行；兼容升级前没有占位符的旧缓存。</summary>
+    Private Function ApplyReportId(Content As String, ReportId As String) As String
+        If String.IsNullOrEmpty(Content) OrElse ReportId = "" Then Return Content
+        If Content.Contains(ReportIdToken) Then Return Content.Replace(ReportIdToken, ReportId)
+        If Content.Contains("｜编号 " & ReportId) Then Return Content
+        Dim Break As Integer = Content.IndexOf(vbCrLf, StringComparison.Ordinal)
+        If Break < 0 Then Break = Content.IndexOf(vbLf, StringComparison.Ordinal)
+        If Break < 0 Then Return Content.TrimEnd & "｜编号 " & ReportId
+        Return Content.Substring(0, Break).TrimEnd & "｜编号 " & ReportId & vbCrLf &
+               "上报编号：" & ReportId & Content.Substring(Break)
     End Function
 
     '同步发送一条上报，返回是否成功
@@ -823,7 +866,11 @@ Friend Module ModSecret
                         Try : IO.File.Delete(F) : Catch : End Try
                         Continue For
                     End If
-                    If TryPostReport(Content) Then
+                    '每条上报都先向服务端申请随机编号，写进 txt 标题再发送；
+                    '服务端连不上就保留缓存，不会用客户端自造的编号发上去
+                    Dim ReportId As String = FetchServerReportId()
+                    If ReportId = "" Then Exit For
+                    If TryPostReport(ApplyReportId(Content, ReportId)) Then
                         Try : IO.File.Delete(F) : Catch : End Try
                         Sent += 1
                     Else
@@ -893,13 +940,15 @@ Friend Module ModSecret
             If IsUpdateWaitingRestart Then Return
             '没配置服务端（开源离线版）：不落盘、不发请求，避免缓存目录无限堆积
             If String.IsNullOrWhiteSpace(ServerAddress) Then Return
+            '编号占位符在真正发送时由服务端分发替换（离线缓存也不会自造编号）
             Dim Report As String =
-                Title & vbCrLf &
+                Title & "｜编号 " & ReportIdToken & vbCrLf &
                 "平台：" & PlatformDisplay() & vbCrLf &
                 "时间：" & DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") & vbCrLf &
                 "版本：" & VersionBaseName & "（版本码 " & VersionCode & "）" & vbCrLf &
                 "版本类型：" & BuildTypeDisplay & "（" & ChannelName & "通道）" & vbCrLf &
                 "设备码：" & DeviceCode & vbCrLf &
+                "上报编号：" & ReportIdToken & vbCrLf &
                 New String("="c, 48) & vbCrLf &
                 If(DetailText, "")
             '★ 先落盘：即使进程随后崩溃或断网也不会丢

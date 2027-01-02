@@ -1,4 +1,4 @@
-''' <summary>
+﻿''' <summary>
 ''' 启动器通道。对应 Windows 版的 BuildTypes：Release = 正式版、Snapshot = 快照版、Beta = 内测版。
 ''' 由编译常量决定（Release 配置 = 正式，Snapshot 配置 = 快照，Debug 配置 = 内测），
 ''' 也可以用环境变量 TYW_CHANNEL=Release/Snapshot/Beta 临时覆盖（调试用）。
@@ -62,9 +62,9 @@ Public Module ModApp
     Public ReadOnly Property VersionBaseName As String
         Get
             Select Case Channel
-                Case LauncherChannel.Snapshot : Return "1.1.59-snapshot"
-                Case LauncherChannel.Beta : Return "1.1.59-beta"
-                Case Else : Return "1.1.59"
+                Case LauncherChannel.Snapshot : Return "1.1.60-snapshot"
+                Case LauncherChannel.Beta : Return "1.1.60-beta"
+                Case Else : Return "1.1.60"
             End Select
         End Get
     End Property
