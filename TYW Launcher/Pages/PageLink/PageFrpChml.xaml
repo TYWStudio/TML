@@ -38,4 +38,4 @@
             <StackPanel Name="PanCommon" />
         </StackPanel>
     </local:MyScrollViewer>
-</local:PageFrpChml>
+</local:PageFrpBase>

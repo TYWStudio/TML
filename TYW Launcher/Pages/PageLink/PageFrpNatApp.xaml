@@ -30,4 +30,4 @@
             <StackPanel Name="PanCommon" />
         </StackPanel>
     </local:MyScrollViewer>
-</local:PageFrpNatApp>
+</local:PageFrpBase>

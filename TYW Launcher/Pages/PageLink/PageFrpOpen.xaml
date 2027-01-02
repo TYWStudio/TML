@@ -27,4 +27,4 @@
             <StackPanel Name="PanCommon" />
         </StackPanel>
     </local:MyScrollViewer>
-</local:PageFrpOpen>
+</local:PageFrpBase>
