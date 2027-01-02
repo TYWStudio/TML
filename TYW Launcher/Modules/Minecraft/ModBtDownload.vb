@@ -305,13 +305,14 @@ Module ModBtDownload
                 If Not String.IsNullOrWhiteSpace(Text) Then Cat.Trackers.Add(Text)
             Next
         End If
-        For Each Pair In New () {
-            Tuple.Create("aria2c", Cat.Aria2c),
-            Tuple.Create("aria2next", Cat.Aria2Next)}
-            Dim Section = TryCast(Json(Pair.Item1), JObject)
+        Dim Sections As New List(Of KeyValuePair(Of String, Dictionary(Of String, BtCatalogItem)))()
+        Sections.Add(New KeyValuePair(Of String, Dictionary(Of String, BtCatalogItem))("aria2c", Cat.Aria2c))
+        Sections.Add(New KeyValuePair(Of String, Dictionary(Of String, BtCatalogItem))("aria2next", Cat.Aria2Next))
+        For Each Pair In Sections
+            Dim Section = TryCast(Json(Pair.Key), JObject)
             If Section IsNot Nothing Then
                 For Each Prop In Section.Properties()
-                    Pair.Item2(Prop.Name) = New BtCatalogItem With {
+                    Pair.Value(Prop.Name) = New BtCatalogItem With {
                         .Url = BtJStr(Prop.Value, "url"),
                         .Sha256 = BtJStr(Prop.Value, "sha256").ToLowerInvariant(),
                         .Version = If(BtJStr(Prop.Value, "version"), Cat.Version)}
@@ -420,7 +421,10 @@ Module ModBtDownload
                             End Using
                         End Using
                     Finally
-                        Try : If File.Exists(ZipTemp) Then File.Delete(ZipTemp) : Catch : End Try
+                        Try
+                            If File.Exists(ZipTemp) Then File.Delete(ZipTemp)
+                        Catch
+                        End Try
                     End Try
                 Else
                     BtHttpDownload(Url, Temp)
@@ -436,7 +440,10 @@ Module ModBtDownload
             Catch ex As Exception
                 LastErr = ex
                 Logger.Warn(ex, $"下载 aria2c 失败：{Url}")
-                Try : If File.Exists(Temp) Then File.Delete(Temp) : Catch : End Try
+                Try
+                    If File.Exists(Temp) Then File.Delete(Temp)
+                Catch
+                End Try
             End Try
         Next
         Throw New Exception("无法自动下载 BT 下载内核 aria2c：" & If(LastErr IsNot Nothing, LastErr.Message, "无可用地址"))
@@ -479,7 +486,10 @@ Module ModBtDownload
             Catch ex As Exception
                 LastErr = ex
                 Logger.Warn(ex, $"下载 aria2-next 失败：{Url}")
-                Try : If File.Exists(Temp) Then File.Delete(Temp) : Catch : End Try
+                Try
+                    If File.Exists(Temp) Then File.Delete(Temp)
+                Catch
+                End Try
             End Try
         Next
         Throw New Exception("无法自动下载 ED2K 下载内核 aria2-next：" & If(LastErr IsNot Nothing, LastErr.Message, "无可用地址"))
