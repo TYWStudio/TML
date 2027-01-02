@@ -1339,18 +1339,36 @@ Public Module ModFrp
         Dim Url = If(Item IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(Item.Url),
                      Item.Url,
                      FrpServerBase & "FRP/extensions/" & ExtId & ".tmlext")
-        Dim Temp = Paths.AppDataThenName & "FRP\" & ExtId & ".tmlext.download"
+        'ModExt.Install 按文件扩展名识别包类型，临时文件必须保留 .tmlext / .jar 后缀
+        Dim Ext As String = ".tmlext"
+        Try
+            Dim Cand = Path.GetExtension(New Uri(Url).AbsolutePath).ToLowerInvariant()
+            If Cand = ".tmlext" OrElse Cand = ".jar" Then Ext = Cand
+        Catch
+        End Try
+        Dim Temp = Paths.AppDataThenName & "FRP\" & ExtId & Ext
         DirectoryUtils.Create(Paths.AppDataThenName & "FRP\")
-        If File.Exists(Temp) Then Try : File.Delete(Temp) : Catch : End Try
-        NetDownloadByLoader(Url, Temp)
-        ModExt.Init()
-        ModExt.Scan()
-        Dim Installed = ModExt.Install(Temp)
-        If Installed Is Nothing Then Throw New Exception("拓展安装失败：" & ExtId)
-        If Installed.State = ExtState.Error Then Throw New Exception("拓展校验失败：" & Installed.ErrorMessage)
-        If Not ModExt.Enable(Installed.Id, True) Then Throw New Exception("拓展启用失败：" & Installed.ErrorMessage)
-        Try : File.Delete(Temp) : Catch : End Try
-        Return Installed.Name & " " & Installed.Version
+        If File.Exists(Temp) Then
+            Try
+                File.Delete(Temp)
+            Catch
+            End Try
+        End If
+        Try
+            NetDownloadByLoader(Url, Temp)
+            ModExt.Init()
+            ModExt.Scan()
+            Dim Installed = ModExt.Install(Temp)
+            If Installed Is Nothing Then Throw New Exception("拓展安装失败：" & ExtId)
+            If Installed.State = ExtState.Error Then Throw New Exception("拓展校验失败：" & Installed.ErrorMessage)
+            If Not ModExt.Enable(Installed.Id, True) Then Throw New Exception("拓展启用失败：" & Installed.ErrorMessage)
+            Return Installed.Name & " " & Installed.Version
+        Finally
+            Try
+                If File.Exists(Temp) Then File.Delete(Temp)
+            Catch
+            End Try
+        End Try
     End Function
 
     ''' <summary>服务端分发的联机拓展目录（后续新增服务商只需改服务端 catalog.json）。</summary>

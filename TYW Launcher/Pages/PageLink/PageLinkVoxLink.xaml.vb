@@ -124,12 +124,13 @@ Public Class PageLinkVoxLink
     End Sub
 
     Private Sub BtnStop_Click(sender As Object, e As MouseButtonEventArgs) Handles BtnStop.Click
-        ModVoxLink.VoxStopSession()
         Session.Running = False
         Session.Status = ""
         Session.Phase = ""
         Session.Address = ""
         Session.RoomCode = ""
+        Session.Detail = "已手动断开"
+        ModVoxLink.VoxStopSession()
         Session.AppendLog("已手动断开 VoxLink 会话")
         UpdateStateUi()
     End Sub

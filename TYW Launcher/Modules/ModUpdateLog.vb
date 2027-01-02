@@ -7,6 +7,17 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 296 '1.1.72 正式版
+                Return ("1.1.72", New String() {
+                    "修复 VoxLink 联机中文报错乱码与「CLI 未返回结果：无输出」：VoxLink CLI 的 UTF-8 输出改为按 UTF-8 解码，失败时展示具体错误与输出片段",
+                    "VoxLink 建房/加房失败时不再一直显示「运行中」，改为显示真实失败原因与退出码",
+                    "修复「设置 → 拓展」联网安装 NatApp 拓展报「扩展文件必须是 .tmlext 或 .jar」"})
+            Case 297 '1.1.72 快照版
+                Return ("1.1.72 快照版", New String() {
+                    "与正式版同步：VoxLink UTF-8 输出解码与状态显示修复、NatApp 拓展在线安装修复"})
+            Case 298 '1.1.72 内测版
+                Return ("1.1.72 内测版", New String() {
+                    "与正式版同源：验证 VoxLink 中文错误输出与联机拓展安装"})
             Case 293 '1.1.71 正式版
                 Return ("1.1.71", New String() {
                     "「更多」新增「错误日志」页面：归档本机每次错误上报的完整编号与详情，支持一键复制完整错误编号、复制完整日志、展开详情、刷新与打开日志目录",

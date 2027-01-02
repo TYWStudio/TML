@@ -260,15 +260,20 @@ Module ModVoxLink
     ''' <summary>执行一条一次性 VoxLink CLI 命令，返回结果信封 JSON。</summary>
     Public Function VoxRunOnce(Args As String, Optional TimeoutMs As Integer = 25000) As JObject
         If Not VoxLinkIsCliReady() Then VoxEnsureCli()
+        'VoxLink CLI（Go）输出 UTF-8 中文，中文 Windows 默认按 GBK 解码会导致乱码甚至 JSON 解析失败
         Dim Psi As New ProcessStartInfo(CliPath, Args) With {
             .UseShellExecute = False, .CreateNoWindow = True,
             .RedirectStandardOutput = True, .RedirectStandardError = True,
+            .StandardOutputEncoding = Encoding.UTF8,
+            .StandardErrorEncoding = Encoding.UTF8,
             .WorkingDirectory = WorkFolder}
         Psi.EnvironmentVariables("VOXLINK_HOME") = WorkFolder
         Psi.EnvironmentVariables("VOXLINK_CLIENT_TYPE") = "TYWLauncher"
         Using P As New Process With {.StartInfo = Psi}
             If Not P.Start() Then Throw New Exception("无法启动 VoxLink CLI")
-            Dim Output = P.StandardOutput.ReadToEnd()
+            '并发读取两个管道，避免 stdout / stderr 缓冲写满造成死锁
+            Dim OutTask = P.StandardOutput.ReadToEndAsync()
+            Dim ErrTask = P.StandardError.ReadToEndAsync()
             If Not P.WaitForExit(TimeoutMs) Then
                 Try
                     P.Kill()
@@ -276,7 +281,11 @@ Module ModVoxLink
                 End Try
                 Throw New Exception("VoxLink 命令超时")
             End If
-            For Each Line In Output.Split(vbLf)
+            Dim Output As String = ""
+            Dim ErrText As String = ""
+            Try : Output = OutTask.Result : Catch : End Try
+            Try : ErrText = ErrTask.Result.Trim() : Catch : End Try
+            For Each Line In Output.Split(New String() {vbCrLf, vbLf}, StringSplitOptions.None)
                 Dim Text = Line.Trim()
                 If Text = "" OrElse Not Text.StartsWith("{") Then Continue For
                 Try
@@ -285,12 +294,11 @@ Module ModVoxLink
                 Catch
                 End Try
             Next
-            Dim ErrText = ""
-            Try
-                ErrText = P.StandardError.ReadToEnd().Trim()
-            Catch
-            End Try
-            Throw New Exception("VoxLink CLI 未返回结果：" & If(ErrText <> "", ErrText, "无输出"))
+            '失败时带上真实输出片段，便于直接看到 CLI 的具体报错而不是笼统的「无输出」
+            Dim Preview = Output.Trim()
+            If Preview.Length > 300 Then Preview = Preview.Substring(0, 300) & "……"
+            Dim Detail = If(ErrText <> "", ErrText, If(Preview <> "", Preview, "进程退出码 " & P.ExitCode & "，无输出"))
+            Throw New Exception("VoxLink CLI 未返回有效结果：" & Detail)
         End Using
     End Function
 
@@ -322,6 +330,8 @@ Module ModVoxLink
         Dim Psi As New ProcessStartInfo(CliPath, Args & " --events ndjson --timeout 0") With {
             .UseShellExecute = False, .CreateNoWindow = True,
             .RedirectStandardOutput = True, .RedirectStandardError = True,
+            .StandardOutputEncoding = Encoding.UTF8,
+            .StandardErrorEncoding = Encoding.UTF8,
             .WorkingDirectory = WorkFolder}
         Psi.EnvironmentVariables("VOXLINK_HOME") = WorkFolder
         Psi.EnvironmentVariables("VOXLINK_CLIENT_TYPE") = "TYWLauncher"
@@ -330,6 +340,7 @@ Module ModVoxLink
 
         CurrentProcess = P
         State.Running = True
+        State.Status = "连接中"
         State.Detail = ""
         State.AppendLog("已启动 VoxLink 内核：" & Args)
 
@@ -377,12 +388,14 @@ Module ModVoxLink
                                                    State.AppendLog(JStr(Obj, "msg"))
                                            End Select
                                            Notify()
-                                       ElseIf Obj("ok") IsNot Nothing Then
-                                           If Not CBool(Obj("ok")) Then
-                                               State.Detail = JStr(Obj, "message")
-                                               State.AppendLog("命令失败：" & State.Detail)
-                                               Notify()
-                                           Else
+                                           ElseIf Obj("ok") IsNot Nothing Then
+                                               If Not CBool(Obj("ok")) Then
+                                                   State.Running = False
+                                                   State.Detail = JStr(Obj, "message")
+                                                   If State.Detail = "" Then State.Detail = JStr(Obj, "error")
+                                                   State.AppendLog("命令失败：" & State.Detail)
+                                                   Notify()
+                                               Else
                                                Dim Data = Obj("data")
                                                If TypeOf Data Is JObject Then
                                                    Dim Code = JStr(Data, "code")
@@ -403,6 +416,14 @@ Module ModVoxLink
                                State.AppendLog("事件流中断：" & ex.Message)
                            Finally
                                State.Running = False
+                               If String.IsNullOrWhiteSpace(State.Detail) Then
+                                   Dim ExitCode As Integer = -1
+                                   Try
+                                       ExitCode = P.ExitCode
+                                   Catch
+                                   End Try
+                                   State.Detail = "VoxLink 内核已退出（代码 " & ExitCode & "）"
+                               End If
                                Notify()
                                If OnExit IsNot Nothing Then OnExit()
                            End Try
