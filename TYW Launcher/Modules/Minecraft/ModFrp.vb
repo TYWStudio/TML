@@ -63,6 +63,7 @@ Public Class FrpTunnelDraft
     Public Property LocalIp As String = "127.0.0.1"
     Public Property LocalPort As Integer = 25565
     Public Property RemotePort As Integer = 0
+    Public Property RemoteHost As String = ""
     Public Property Domain As String = ""
     Public Property Encryption As Boolean = False
     Public Property Compression As Boolean = False
@@ -478,12 +479,12 @@ Public Module ModFrp
     Private Sub FrpSaveCustomTunnels(List As List(Of FrpTunnelInfo))
         DirectoryUtils.Create(WorkFolder)
         Dim Arr As New JArray()
-        For Each T In List
+        For Each Item In List
             Arr.Add(New JObject From {
-                {"id", T.Id}, {"name", T.Name}, {"node", T.Node},
-                {"proxyType", T.ProxyType}, {"localIp", T.LocalIp},
-                {"localPort", T.LocalPort}, {"remoteHost", T.RemoteHost},
-                {"remotePort", T.RemotePort}})
+                {"id", Item.Id}, {"name", Item.Name}, {"node", Item.Node},
+                {"proxyType", Item.ProxyType}, {"localIp", Item.LocalIp},
+                {"localPort", Item.LocalPort}, {"remoteHost", Item.RemoteHost},
+                {"remotePort", Item.RemotePort}})
         Next
         File.WriteAllText(LocalTunnelsPath, Arr.ToString(Formatting.Indented), Encoding.UTF8)
     End Sub
