@@ -56,7 +56,7 @@
                     <local:MyButton x:Name="BtnTestDownload" Text="开始下载" MinWidth="140" Height="35" Padding="13,0" ColorType="Highlight" ToolTip="下载到系统“下载”文件夹，可在任务栏查看进度" HorizontalAlignment="Left" />
                     <Border BorderBrush="{StaticResource ColorBrushGray5}" BorderThickness="0,1,0,0" Margin="0,18,0,14" />
                     <TextBlock Text="BT 种子下载" FontSize="14" FontWeight="Bold" Margin="0,0,0,5" />
-                    <TextBlock Text="支持本地 .torrent 文件、magnet 磁力链接或 http(s) 种子链接，也可直接把种子文件拖进输入框。首次使用会自动从服务端下载并校验 BT 下载内核，无需手动安装。" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Margin="0,0,0,12" />
+                    <TextBlock Text="支持本地 .torrent 文件、magnet 磁力链接或 http(s) 种子链接，也可直接把种子文件拖进输入框。首次使用会自动从服务端下载并校验 BT 下载内核，无需手动安装。多文件种子会在保存文件所在目录中按种子结构保存。" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Margin="0,0,0,12" />
                     <Grid Height="35" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
@@ -71,9 +71,9 @@
                             <ColumnDefinition Width="1*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="保存目录" VerticalAlignment="Center" Margin="0,0,20,0" />
-                        <local:MyTextBox x:Name="TextBtSaveDir" Grid.Column="1" HintText="留空则保存到 下载\BT下载" Margin="0,0,10,0" />
-                        <local:MyButton x:Name="BtnBtPickFolder" Text="选择目录" MinWidth="100" Height="35" Padding="13,0" Grid.Column="2" />
+                        <TextBlock Text="保存文件" VerticalAlignment="Center" Margin="0,0,20,0" />
+                        <local:MyTextBox x:Name="TextBtSaveFile" Grid.Column="1" HintText="留空则按种子/链接自动命名，保存到 下载\BT下载" Margin="0,0,10,0" />
+                        <local:MyButton x:Name="BtnBtPickSaveFile" Text="选择保存文件" MinWidth="130" Height="35" Padding="13,0" Grid.Column="2" />
                     </Grid>
                     <Grid Height="35" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
@@ -89,6 +89,39 @@
                     </Grid>
                     <ProgressBar x:Name="BarBt" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="{StaticResource ColorBrush3}" Background="{StaticResource ColorBrushGray6}" BorderThickness="0" Margin="0,2,0,0" />
                     <TextBlock x:Name="TextBtStatus" Text="就绪" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <Border BorderBrush="{StaticResource ColorBrushGray5}" BorderThickness="0,1,0,0" Margin="0,18,0,14" />
+                    <TextBlock Text="ED2K 电驴下载" FontSize="14" FontWeight="Bold" Margin="0,0,0,5" />
+                    <TextBlock Text="支持 ed2k://|file|文件名|大小|MD4哈希|/ 格式的电驴链接，首次使用自动从服务端下载并校验 ED2K 内核（aria2-next），仅支持 64 位 Windows。BT 与 ED2K 共用同一个下载内核，同一时间只能运行一个任务。" TextWrapping="Wrap" Opacity="0.6" FontSize="12" Margin="0,0,0,12" />
+                    <Grid Height="35" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                            <ColumnDefinition Width="1*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="ED2K 链接" VerticalAlignment="Center" Margin="0,0,20,0" />
+                        <local:MyTextBox x:Name="TextEd2kLink" Grid.Column="1" HintText="ed2k://|file|文件名|大小|MD4哈希|/" AllowDrop="True" PreviewDrop="TextEd2kLink_PreviewDrop" />
+                    </Grid>
+                    <Grid Height="35" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" SharedSizeGroup="Name" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="保存文件" VerticalAlignment="Center" Margin="0,0,20,0" />
+                        <local:MyTextBox x:Name="TextEd2kSaveFile" Grid.Column="1" HintText="留空则按链接中的文件名保存到 下载\ED2K下载" Margin="0,0,10,0" />
+                        <local:MyButton x:Name="BtnEd2kPickSaveFile" Text="选择保存文件" MinWidth="130" Height="35" Padding="13,0" Grid.Column="2" />
+                    </Grid>
+                    <Grid Height="35" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyButton x:Name="BtnEd2kStart" Text="开始 ED2K 下载" MinWidth="150" Height="35" Padding="13,0" Margin="0,0,10,0" ColorType="Highlight" ToolTip="通过 ED2K / Kad 网络下载电驴链接" />
+                        <local:MyButton x:Name="BtnEd2kStop" Text="停止任务" MinWidth="100" Height="35" Padding="13,0" Margin="0,0,10,0" Grid.Column="1" />
+                        <local:MyButton x:Name="BtnEd2kOpenFolder" Text="打开目录" MinWidth="100" Height="35" Padding="13,0" Grid.Column="2" />
+                    </Grid>
+                    <ProgressBar x:Name="BarEd2k" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="{StaticResource ColorBrush3}" Background="{StaticResource ColorBrushGray6}" BorderThickness="0" Margin="0,2,0,0" />
+                    <TextBlock x:Name="TextEd2kStatus" Text="就绪" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Margin="0,8,0,0" />
                 </StackPanel>
             </local:MyCard>
         </StackPanel>

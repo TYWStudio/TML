@@ -165,12 +165,6 @@ Public Module ModFrp
         End Get
     End Property
 
-    Private ReadOnly Property NatAppTunnelsPath As String
-        Get
-            Return ProviderFolder(FrpProvider.NatApp) & "tunnels.json"
-        End Get
-    End Property
-
     Private ReadOnly Property CatalogCachePath As String
         Get
             Return WorkFolder & "frp_catalog.json"
@@ -268,13 +262,19 @@ Public Module ModFrp
     ''' <summary>客户端自动下载的本地路径（按架构分开，避免 x86 / x64 冲突）。</summary>
     Public Function FrpDefaultFrpcPath(Provider As FrpProvider) As String
         Dim Key = FrpProviderKey(Provider)
-        Return WorkFolder & Key & "\" & If(Provider = FrpProvider.NatApp, "natapp_", "frpc_") & ArchKey & ".exe"
+        Return WorkFolder & Key & "\frpc_" & ArchKey & ".exe"
     End Function
 
     ''' <summary>NatApp 拓展标记：只有加载了闭源拓展后才显示该服务商。</summary>
     Public Function FrpNatAppExtensionLoaded() As Boolean
         Return ModExt.IsLinkExtensionLoaded("com.tyw.frp.natapp")
     End Function
+
+    ''' <summary>NatApp 不内置客户端与本地隧道，全部能力由闭源拓展提供。</summary>
+    Private Sub FrpRequireNatAppExtension()
+        If FrpNatAppExtensionLoaded() Then Return
+        Throw New Exception("NatApp 属于闭源拓展功能，启动器不内置。请先在「设置 → 拓展」中联网安装并启用 com.tyw.frp.natapp 拓展包。")
+    End Sub
 
     '---------- 远端目录（联网驱动，后续联机拓展只需更新服务端目录） ----------
 
@@ -346,11 +346,40 @@ Public Module ModFrp
                 Stream.Write(Bytes, 0, Bytes.Length)
             End Using
         End If
-        Using Response = CType(Request.GetResponse(), HttpWebResponse)
-            Using Reader As New StreamReader(Response.GetResponseStream(), Encoding.UTF8)
-                Return Reader.ReadToEnd()
+        Try
+            Using Response = CType(Request.GetResponse(), HttpWebResponse)
+                Using Reader As New StreamReader(Response.GetResponseStream(), Encoding.UTF8)
+                    Return Reader.ReadToEnd()
+                End Using
             End Using
-        End Using
+        Catch ex As WebException
+            '樱花 Frp 等服务商会把鉴权失败以 HTTP 500 + JSON {"code":401,"msg":"..."} 返回，
+            '直接抛 WebException 只会看到「500 Internal Server Error」，必须读取响应体给出真实原因。
+            Dim Resp = TryCast(ex.Response, HttpWebResponse)
+            If Resp IsNot Nothing Then
+                Dim Status = CInt(Resp.StatusCode)
+                Dim Body As String = ""
+                Try
+                    Using Reader As New StreamReader(Resp.GetResponseStream(), Encoding.UTF8)
+                        Body = Reader.ReadToEnd()
+                    End Using
+                Catch
+                End Try
+                Dim Msg As String = ""
+                Try
+                    Dim ErrJson = JObject.Parse(Body)
+                    Msg = JStr(ErrJson, "msg", "message", "error", "detail")
+                Catch
+                    Msg = Body.Trim()
+                End Try
+                If Msg.Length > 300 Then Msg = Msg.Substring(0, 300)
+                Dim Prefix = "HTTP " & Status
+                If Status = 401 Then Prefix &= "（鉴权失败）"
+                If String.IsNullOrWhiteSpace(Msg) Then Throw New Exception(Prefix & "：" & ex.Message, ex)
+                Throw New Exception(Prefix & "：" & Msg, ex)
+            End If
+            Throw
+        End Try
     End Function
 
     Friend Function JStr(Token As JToken, ParamArray Keys As String()) As String
@@ -390,12 +419,12 @@ Public Module ModFrp
 
     Private Function FrpDefaultDownloadUrl(Provider As FrpProvider) As String
         Dim Key = FrpProviderKey(Provider)
-        Dim FileName = If(Provider = FrpProvider.NatApp, "natapp_", "frpc_") & ArchKey & ".exe"
-        Return FrpServerBase & "FRP/" & Key & "/" & FileName
+        Return FrpServerBase & "FRP/" & Key & "/frpc_" & ArchKey & ".exe"
     End Function
 
     ''' <summary>按服务商自动下载 frpc.exe（自定义模式下只从服务端下载）。绝不要求用户手动选文件。</summary>
     Public Function FrpEnsureFrpc(Provider As FrpProvider, Optional Token As String = "") As String
+        If Provider = FrpProvider.NatApp Then FrpRequireNatAppExtension()
         If String.IsNullOrWhiteSpace(FrpServerBase) Then
             Throw New Exception("尚未配置 TYW 服务端地址，无法自动下载 frpc 客户端。")
         End If
@@ -416,13 +445,10 @@ Public Module ModFrp
                            FrpDefaultDownloadUrl(FrpProvider.Custom))
 
         Dim Urls As New List(Of String) From {PrimaryUrl}
-        'NatApp 使用专用客户端，不能回退到通用 frpc；服务端无镜像时改用官方一键脚本
-        If Provider <> FrpProvider.NatApp Then
-            If BackupUrl <> PrimaryUrl Then Urls.Add(BackupUrl)
-            '自定义 / ME Frp 优先服务端镜像，其他服务商可回退官方 frp 发布包
-            If Provider <> FrpProvider.Custom AndAlso Provider <> FrpProvider.MeFrp Then
-                Urls.Add("https://github.com/fatedier/frp/releases/latest/download/frp_0.64.0_windows_amd64.zip")
-            End If
+        If BackupUrl <> PrimaryUrl Then Urls.Add(BackupUrl)
+        '自定义 / ME Frp 优先服务端镜像，其他服务商可回退官方 frp 发布包
+        If Provider <> FrpProvider.Custom AndAlso Provider <> FrpProvider.MeFrp Then
+            Urls.Add("https://github.com/fatedier/frp/releases/latest/download/frp_0.64.0_windows_amd64.zip")
         End If
 
         Dim Temp = Target & ".downloading"
@@ -460,29 +486,6 @@ Public Module ModFrp
                 End Try
             End Try
         Next
-        'NatApp 官方客户端需要隧道 authtoken 才能拉取，服务端未镜像时回退官方一键脚本
-        If Provider = FrpProvider.NatApp Then
-            Try
-                If String.IsNullOrWhiteSpace(Token) Then Token = FrpLoadSettings(FrpProvider.NatApp).Token
-                Dim Auth = If(Not String.IsNullOrWhiteSpace(Token), Uri.EscapeDataString(Token.Trim()), "")
-                If Auth <> "" Then
-                    Dim NatDir = IO.Path.GetDirectoryName(Target)
-                    Dim Script = "irm 'https://natapp.cn/get.ps1?authtoken=" & Auth & "' | iex"
-                    Dim Psi As New ProcessStartInfo("powershell", "-NoProfile -ExecutionPolicy Bypass -Command """ & Script & """") With {
-                        .WorkingDirectory = NatDir, .UseShellExecute = False, .CreateNoWindow = True}
-                    Using P = Process.Start(Psi)
-                        P.WaitForExit(60000)
-                    End Using
-                    Dim Official = NatDir & "\natapp.exe"
-                    If File.Exists(Official) Then
-                        File.Copy(Official, Target, True)
-                        Return Target
-                    End If
-                End If
-            Catch ex As Exception
-                Logger.Warn(ex, "NatApp 官方客户端下载失败")
-            End Try
-        End If
         Throw New Exception("自动下载客户端失败（" & FrpProviderName(Provider) & "）：" &
                             If(LastErr IsNot Nothing, LastErr.Message, "服务端不可用") & vbCrLf &
                             "请确认服务端 " & FrpServerBase & "FRP\ 下已放置对应客户端。")
@@ -655,19 +658,67 @@ Public Module ModFrp
         Return Result
     End Function
 
+    ''' <summary>解析樱花 Frp 隧道的公网地址：export 为「类型|IPv4整数|端口」，http/https 用 remote 域名。</summary>
+    Private Sub FrpSakuraParseAddress(Item As JToken, ByRef RemoteHost As String, ByRef RemotePort As Integer, ByRef RemoteDomain As String)
+        RemoteHost = ""
+        RemotePort = 0
+        RemoteDomain = ""
+        Dim TypeName = JStr(Item, "type").ToLowerInvariant()
+        Dim Remote = JStr(Item, "remote")
+        Dim Export = JStr(Item, "export")
+        Dim Parts = Export.Split("|"c)
+        If Parts.Length >= 3 Then
+            Dim IpNum As Long
+            If Long.TryParse(Parts(1), IpNum) AndAlso IpNum > 0 Then
+                Try
+                    RemoteHost = New IPAddress(IpNum).ToString()
+                Catch
+                End Try
+            End If
+            Integer.TryParse(Parts(2), RemotePort)
+        End If
+        If RemotePort = 0 AndAlso Integer.TryParse(Remote, RemotePort) Then
+            '部分接口把 tcp/udp 的远程端口直接放在 remote 字段
+        End If
+        If TypeName = "http" OrElse TypeName = "https" Then
+            If Remote.Contains(".") Then RemoteDomain = Remote
+            RemoteHost = ""
+            RemotePort = 0
+        ElseIf String.IsNullOrWhiteSpace(RemoteHost) AndAlso Remote.Contains(".") Then
+            RemoteDomain = Remote
+        End If
+    End Sub
+
     Private Function FrpFetchSakura(Config As FrpSettings) As List(Of FrpTunnelInfo)
         If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 SakuraFrp 访问密钥（Access Token）")
-        Dim Token = Config.Token.Trim()
         Dim Req = CType(WebRequest.Create("https://api.natfrp.com/v4/tunnels"), HttpWebRequest)
         Req.Method = "GET"
-        Req.Headers(HttpRequestHeader.Authorization) = Token
-        Dim Json = JObject.Parse(FrpHttp(Req))
-        If JStr(Json, "error") <> "" Then Throw New Exception("SakuraFrp 返回错误：" & JStr(Json, "error", "msg", "message"))
+        Req.Headers(HttpRequestHeader.Authorization) = Config.Token.Trim()
+        '官方 /v4/tunnels 成功时直接返回 JSON 数组，错误时为 HTTP 500 + {"code":401,"msg":"访问密钥无效"}
+        Dim Root = JToken.Parse(FrpHttp(Req))
+        If TypeOf Root Is JObject Then
+            Dim Obj = CType(Root, JObject)
+            Dim Code = JInt(Obj, "code")
+            Dim Msg = JStr(Obj, "msg", "message", "error")
+            If Code <> 0 AndAlso Code <> 200 Then
+                Dim Hint = If(Msg.Contains("密钥") OrElse Code = 401,
+                              "（请在樱花 Frp 面板「用户中心 → 访问密钥」复制 Access Token，不要填登录密码）", "")
+                Throw New Exception("SakuraFrp 返回错误：" & If(Msg, "HTTP " & Code) & Hint)
+            End If
+        End If
+        Dim Data As JToken = Root
+        If TypeOf Data Is JObject Then
+            Dim Obj = CType(Data, JObject)
+            Data = If(Obj("data"), If(Obj("list"), If(Obj("tunnels"), Nothing)))
+        End If
         Dim Result As New List(Of FrpTunnelInfo)()
-        Dim Data = Json("data")
-        If Data IsNot Nothing AndAlso Data.Type = JTokenType.Object AndAlso Data("list") IsNot Nothing Then Data = Data("list")
-        If Data IsNot Nothing AndAlso Data.Type = JTokenType.Array Then
+        If TypeOf Data Is JObject AndAlso CType(Data, JObject)("list") IsNot Nothing Then Data = CType(Data, JObject)("list")
+        If TypeOf Data Is JArray Then
             For Each Item In CType(Data, JArray)
+                Dim Host As String = ""
+                Dim Port As Integer = 0
+                Dim Domain As String = ""
+                FrpSakuraParseAddress(Item, Host, Port, Domain)
                 Result.Add(New FrpTunnelInfo With {
                     .Id = JStr(Item, "id"),
                     .Name = JStr(Item, "name"),
@@ -675,10 +726,11 @@ Public Module ModFrp
                     .ProxyType = JStr(Item, "type"),
                     .LocalIp = JStr(Item, "local_ip", "localIp"),
                     .LocalPort = JInt(Item, "local_port", "localPort"),
-                    .RemoteHost = JStr(Item, "remote_ip", "remoteIp", "remote_host"),
-                    .RemotePort = JInt(Item, "remote_port", "remotePort"),
-                    .Online = JBool(Item, "online", "status"),
-                    .Enabled = True,
+                    .RemoteHost = Host,
+                    .RemotePort = Port,
+                    .RemoteDomain = Domain,
+                    .Online = JBool(Item, "online"),
+                    .Enabled = JInt(Item, "status") <> 2,
                     .Raw = Item})
             Next
         End If
@@ -692,8 +744,12 @@ Public Module ModFrp
         Dim Req = CType(WebRequest.Create("https://api.natfrp.com/v4/nodes"), HttpWebRequest)
         Req.Method = "GET"
         Req.Headers(HttpRequestHeader.Authorization) = Config.Token.Trim()
-        Dim Json = JObject.Parse(FrpHttp(Req))
-        Dim Data = If(Json("data") IsNot Nothing, Json("data"), Json)
+        Dim Root = JToken.Parse(FrpHttp(Req))
+        Dim Data As JToken = Root
+        If TypeOf Root Is JObject Then
+            Dim Obj = CType(Root, JObject)
+            Data = If(Obj("data"), CType(Root, JToken))
+        End If
         If TypeOf Data Is JObject Then
             For Each Prop In CType(Data, JObject).Properties()
                 If TypeOf Prop.Value Is JObject Then
@@ -710,108 +766,64 @@ Public Module ModFrp
         Return Result
     End Function
 
-    '---------- NatApp（authtoken 直连 + 闭源拓展可选增强） ----------
-
-    Private Function LoadNatAppLocalTunnels() As List(Of FrpTunnelInfo)
-        Dim Result As New List(Of FrpTunnelInfo)()
-        Try
-            If File.Exists(NatAppTunnelsPath) Then
-                Dim Arr = TryCast(JToken.Parse(File.ReadAllText(NatAppTunnelsPath, Encoding.UTF8)), JArray)
-                If Arr IsNot Nothing Then
-                    For Each Item In Arr
-                        Result.Add(New FrpTunnelInfo With {
-                            .Id = JStr(Item, "id", "authtoken"),
-                            .Name = JStr(Item, "name"),
-                            .ProxyType = If(JStr(Item, "proxyType"), "tcp"),
-                            .LocalIp = If(JStr(Item, "localIp"), "127.0.0.1"),
-                            .LocalPort = JInt(Item, "localPort"),
-                            .FromLocal = True,
-                            .Enabled = True})
-                    Next
-                End If
-            End If
-        Catch ex As Exception
-            Logger.Warn(ex, "读取本地 NatApp 隧道失败")
-        End Try
-        Return Result
-    End Function
-
-    Private Sub SaveNatAppLocalTunnels(List As List(Of FrpTunnelInfo))
-        DirectoryUtils.Create(ProviderFolder(FrpProvider.NatApp))
-        Dim Arr As New JArray()
-        For Each Item In List
-            Arr.Add(New JObject From {
-                {"id", Item.Id}, {"name", Item.Name}, {"proxyType", Item.ProxyType},
-                {"localIp", Item.LocalIp}, {"localPort", Item.LocalPort}})
-        Next
-        File.WriteAllText(NatAppTunnelsPath, Arr.ToString(Formatting.Indented), Encoding.UTF8)
-    End Sub
+    '---------- NatApp（纯闭源拓展，启动器不内置客户端或本地隧道） ----------
 
     Private Function FrpFetchNatApp(Config As FrpSettings) As List(Of FrpTunnelInfo)
+        FrpRequireNatAppExtension()
         Dim Result As New List(Of FrpTunnelInfo)()
-        '扩展可用时尝试调用账户 API；失败不弹错，自动退回本地 authtoken 隧道
-        If FrpNatAppExtensionLoaded() AndAlso Not String.IsNullOrWhiteSpace(Config.Token) Then
-            Try
-                Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.tunnels",
-                                               New JObject From {{"token", Config.Token.Trim()}})
-                Dim List As JArray = Nothing
-                If Resp IsNot Nothing Then
-                    List = TryCast(Resp("tunnels"), JArray)
-                    If List Is Nothing Then List = TryCast(Resp("data"), JArray)
-                End If
-                If List IsNot Nothing Then
-                    For Each Item In List
-                        Dim Domain = JStr(Item, "domain", "custome_domain", "vip_domain")
-                        Dim Port = JInt(Item, "port", "remote_port", "tcp_port")
-                        Result.Add(New FrpTunnelInfo With {
-                            .Id = JStr(Item, "id", "tunnel_id", "authtoken"),
-                            .Name = JStr(Item, "name", "remark", "tunnel_name"),
-                            .Node = JStr(Item, "node", "server"),
-                            .ProxyType = If(JStr(Item, "protocol", "type"), "tcp"),
-                            .LocalIp = JStr(Item, "local_ip", "localaddr"),
-                            .LocalPort = JInt(Item, "local_port", "localport"),
-                            .RemoteDomain = Domain,
-                            .RemotePort = Port,
-                            .Online = JBool(Item, "online", "status"),
-                            .Enabled = True,
-                            .Raw = Item})
-                    Next
-                    If Result.Count > 0 Then Return Result
-                End If
-            Catch ex As Exception
-                Logger.Warn(ex, "NatApp 拓展隧道列表不可用，改用本地 authtoken 隧道")
-            End Try
+        If String.IsNullOrWhiteSpace(Config.Token) Then Return Result
+        Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.tunnels",
+                                       New JObject From {{"token", Config.Token.Trim()}})
+        Dim List As JArray = Nothing
+        If Resp IsNot Nothing Then
+            List = TryCast(Resp("tunnels"), JArray)
+            If List Is Nothing Then List = TryCast(Resp("data"), JArray)
         End If
-
-        '本地隧道：直接使用 natapp -authtoken=<token>，无需账户 API
-        Dim Local = LoadNatAppLocalTunnels()
-        Dim Token = Config.Token.Trim()
-        If Token <> "" AndAlso Not Local.Any(Function(t) t.Id = Token) Then
-            Local.Insert(0, New FrpTunnelInfo With {
-                .Id = Token,
-                .Name = If(String.IsNullOrWhiteSpace(Config.NatAppName), "NatApp 隧道", Config.NatAppName.Trim()),
-                .ProxyType = "tcp",
-                .LocalIp = "127.0.0.1",
-                .LocalPort = Config.LocalPort,
-                .FromLocal = True,
-                .Enabled = True})
-        End If
-        Return Local
+        If List Is Nothing Then Return Result
+        For Each Item In List
+            Dim Domain = JStr(Item, "domain", "custome_domain", "vip_domain")
+            Dim Port = JInt(Item, "port", "remote_port", "tcp_port")
+            Result.Add(New FrpTunnelInfo With {
+                .Id = JStr(Item, "id", "tunnel_id", "authtoken"),
+                .Name = JStr(Item, "name", "remark", "tunnel_name"),
+                .Node = JStr(Item, "node", "server"),
+                .ProxyType = If(JStr(Item, "protocol", "type"), "tcp"),
+                .LocalIp = JStr(Item, "local_ip", "localaddr"),
+                .LocalPort = JInt(Item, "local_port", "localport"),
+                .RemoteDomain = Domain,
+                .RemotePort = Port,
+                .Online = JBool(Item, "online", "status"),
+                .Enabled = True,
+                .Raw = Item})
+        Next
+        Return Result
     End Function
 
     '---------- ME Frp（v5 开放 API） ----------
 
     Private Function MeFrpRequest(Config As FrpSettings, Url As String, Body As String) As JObject
-        If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 ME Frp 访问密钥（Token）")
+        Dim Token = If(Config IsNot Nothing, If(Config.Token, ""), "").Trim().Trim(""""c, "'"c).Trim()
+        '用户可能连带 "Bearer " 一起复制，去掉前缀避免拼成 "Bearer Bearer ..." 导致 401
+        If Token.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) Then Token = Token.Substring(7).Trim()
+        If String.IsNullOrWhiteSpace(Token) Then Throw New Exception("请先填写 ME Frp 账户访问密钥（Token）")
         Dim Req = CType(WebRequest.Create(Url), HttpWebRequest)
         Req.Method = If(String.IsNullOrEmpty(Body), "GET", "POST")
-        Req.Headers(HttpRequestHeader.Authorization) = "Bearer " & Config.Token.Trim()
-        Dim Json = JObject.Parse(FrpHttp(Req, Body))
-        Dim Code = JInt(Json, "code")
-        If Code <> 0 AndAlso Code <> 200 Then
-            Throw New Exception("ME Frp 返回错误：" & JStr(Json, "message", "msg", "error") & $"（{Code}）")
-        End If
-        Return Json
+        Req.Headers(HttpRequestHeader.Authorization) = "Bearer " & Token
+        Try
+            Dim Json = JObject.Parse(FrpHttp(Req, Body))
+            Dim Code = JInt(Json, "code")
+            If Code <> 0 AndAlso Code <> 200 Then
+                Dim Msg = JStr(Json, "message", "msg", "error")
+                Dim Hint = If(Code = 401, "：请在 ME Frp 个人中心获取「账户访问密钥（Token）」，只填密钥本体，不要填客户端鉴权密钥、frpToken 或登录密码", "")
+                Throw New Exception("ME Frp 返回错误：" & If(Msg, "未知错误") & $"（{Code}）" & Hint)
+            End If
+            Return Json
+        Catch ex As Exception
+            If ex.Message.Contains("401") OrElse ex.Message.Contains("未认证") OrElse ex.Message.Contains("鉴权失败") Then
+                Throw New Exception(ex.Message & "：请在 ME Frp 个人中心获取「账户访问密钥（Token）」，只填密钥本体，不要填 Bearer 前缀、客户端鉴权密钥或登录密码", ex)
+            End If
+            Throw
+        End Try
     End Function
 
     Private Function FrpFetchMeFrp(Config As FrpSettings) As List(Of FrpTunnelInfo)
@@ -967,46 +979,33 @@ Public Module ModFrp
             Case FrpProvider.SakuraFrp
                 If String.IsNullOrWhiteSpace(Config.Token) Then Throw New Exception("请先填写 SakuraFrp 访问密钥")
                 If String.IsNullOrWhiteSpace(Draft.NodeId) Then Throw New Exception("请先选择节点")
+                Dim PType = Draft.ProxyType.ToLowerInvariant()
                 Dim Body As New JObject From {
                     {"node", JIntFromString(Draft.NodeId)},
                     {"name", Draft.Name},
-                    {"type", Draft.ProxyType.ToLowerInvariant()},
+                    {"type", PType},
                     {"local_ip", If(String.IsNullOrWhiteSpace(Draft.LocalIp), "127.0.0.1", Draft.LocalIp)},
                     {"local_port", Draft.LocalPort}}
-                If Draft.RemotePort > 0 Then Body("remote_port") = Draft.RemotePort
-                If Not String.IsNullOrWhiteSpace(Draft.Domain) Then Body("domain") = Draft.Domain
+                '樱花 v4 接口使用 remote 统一表示远程端口或绑定域名
+                If PType = "http" OrElse PType = "https" Then
+                    If Not String.IsNullOrWhiteSpace(Draft.Domain) Then Body("remote") = Draft.Domain.Trim()
+                ElseIf Draft.RemotePort > 0 Then
+                    Body("remote") = Draft.RemotePort.ToString()
+                End If
                 Dim Req = CType(WebRequest.Create("https://api.natfrp.com/v4/tunnels"), HttpWebRequest)
                 Req.Method = "POST"
                 Req.Headers(HttpRequestHeader.Authorization) = Config.Token.Trim()
                 Dim Json = JObject.Parse(FrpHttp(Req, Body.ToString(Formatting.None)))
-                If JStr(Json, "error") <> "" Then Throw New Exception("SakuraFrp 创建失败：" & JStr(Json, "error", "msg", "message"))
+                If JStr(Json, "msg", "message", "error") <> "" Then Throw New Exception("SakuraFrp 创建失败：" & JStr(Json, "msg", "message", "error"))
                 Return "樱花 Frp 隧道已创建：" & Draft.Name
 
             Case FrpProvider.NatApp
-                If String.IsNullOrWhiteSpace(Draft.RemoteHost) Then Draft.RemoteHost = Config.Token.Trim()
-                If String.IsNullOrWhiteSpace(Draft.RemoteHost) Then Throw New Exception("请先填写 NatApp 隧道的 authtoken")
-                If FrpNatAppExtensionLoaded() Then
-                    Try
-                        Dim P As New JObject From {{"token", Config.Token.Trim()}, {"name", Draft.Name},
-                                                   {"local_ip", Draft.LocalIp}, {"local_port", Draft.LocalPort},
-                                                   {"protocol", Draft.ProxyType}}
-                        Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.create", P)
-                        Return "NatApp 隧道已创建：" & JStr(Resp, "name", "message", "msg", Draft.Name)
-                    Catch ex As Exception
-                        Logger.Warn(ex, "NatApp 拓展创建失败，改用本地隧道")
-                    End Try
-                End If
-                Dim List = LoadNatAppLocalTunnels()
-                If List.Any(Function(t) t.Id = Draft.RemoteHost) Then Throw New Exception("已存在相同 authtoken 的本地 NatApp 隧道")
-                List.Add(New FrpTunnelInfo With {
-                    .Id = Draft.RemoteHost,
-                    .Name = Draft.Name,
-                    .ProxyType = If(String.IsNullOrWhiteSpace(Draft.ProxyType), "tcp", Draft.ProxyType),
-                    .LocalIp = If(String.IsNullOrWhiteSpace(Draft.LocalIp), "127.0.0.1", Draft.LocalIp),
-                    .LocalPort = Draft.LocalPort,
-                    .FromLocal = True})
-                SaveNatAppLocalTunnels(List)
-                Return "已添加本地 NatApp 隧道：" & Draft.Name
+                FrpRequireNatAppExtension()
+                Dim P As New JObject From {{"token", Config.Token.Trim()}, {"name", Draft.Name},
+                                           {"local_ip", Draft.LocalIp}, {"local_port", Draft.LocalPort},
+                                           {"protocol", Draft.ProxyType}}
+                Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.create", P)
+                Return "NatApp 隧道已创建：" & JStr(Resp, "name", "message", "msg", Draft.Name)
 
             Case FrpProvider.MeFrp
                 If String.IsNullOrWhiteSpace(Draft.NodeId) Then Throw New Exception("请先选择 ME Frp 节点")
@@ -1047,13 +1046,13 @@ Public Module ModFrp
                 Return "已删除 OpenFrp 隧道：" & Tunnel.DisplayName
 
             Case FrpProvider.SakuraFrp
-                '樱花 v4 删除接口要求 ids 为字符串而非数组
+                '樱花 v4 删除接口要求 ids 为逗号分隔的字符串
                 Dim Body As New JObject From {{"ids", Tunnel.Id}}
                 Dim Req = CType(WebRequest.Create("https://api.natfrp.com/v4/tunnel/delete"), HttpWebRequest)
                 Req.Method = "POST"
                 Req.Headers(HttpRequestHeader.Authorization) = Config.Token.Trim()
                 Dim Json = JObject.Parse(FrpHttp(Req, Body.ToString(Formatting.None)))
-                If JStr(Json, "error") <> "" Then Throw New Exception("SakuraFrp 删除失败：" & JStr(Json, "error", "msg", "message"))
+                If JStr(Json, "msg", "message", "error") <> "" Then Throw New Exception("SakuraFrp 删除失败：" & JStr(Json, "msg", "message", "error"))
                 Return "已删除樱花 Frp 隧道：" & Tunnel.DisplayName
 
             Case FrpProvider.ChmlFrp
@@ -1067,19 +1066,10 @@ Public Module ModFrp
                 Return "已删除 CHMLFrp 隧道：" & Tunnel.DisplayName
 
             Case FrpProvider.NatApp
-                If FrpNatAppExtensionLoaded() AndAlso Not Tunnel.FromLocal Then
-                    Try
-                        ModExt.CallExtension("com.tyw.frp.natapp", "natapp.delete",
-                                             New JObject From {{"token", Config.Token.Trim()}, {"id", Tunnel.Id}})
-                        Return "已删除 NatApp 隧道：" & Tunnel.DisplayName
-                    Catch ex As Exception
-                        Logger.Warn(ex, "NatApp 拓展删除失败，改用本地删除")
-                    End Try
-                End If
-                Dim List = LoadNatAppLocalTunnels()
-                List.RemoveAll(Function(t) t.Id = Tunnel.Id)
-                SaveNatAppLocalTunnels(List)
-                Return "已删除本地 NatApp 隧道：" & Tunnel.DisplayName
+                FrpRequireNatAppExtension()
+                ModExt.CallExtension("com.tyw.frp.natapp", "natapp.delete",
+                                     New JObject From {{"token", Config.Token.Trim()}, {"id", Tunnel.Id}})
+                Return "已删除 NatApp 隧道：" & Tunnel.DisplayName
 
             Case FrpProvider.MeFrp
                 Dim Body As New JObject From {{"proxyId", JIntFromString(Tunnel.Id)}}
@@ -1193,6 +1183,7 @@ Public Module ModFrp
     Public Function FrpStart(Config As FrpSettings, Tunnel As FrpTunnelInfo) As FrpSession
         If Config Is Nothing Then Throw New Exception("FRP 配置为空")
         If Tunnel Is Nothing Then Throw New Exception("请先选择一条隧道")
+        If Config.Provider = FrpProvider.NatApp Then Return FrpStartNatApp(Config, Tunnel)
 
         Dim Exe = FrpEnsureFrpc(Config.Provider, Config.Token)
         DirectoryUtils.Create(WorkFolder)
@@ -1206,10 +1197,6 @@ Public Module ModFrp
                 Args = "-u " & FrpQuote(Config.Token.Trim()) & " -p " & FrpQuote(Tunnel.Id)
             Case FrpProvider.SakuraFrp
                 Args = "-f " & FrpQuote(Tunnel.Id)
-            Case FrpProvider.NatApp
-                Dim Auth = If(Not String.IsNullOrWhiteSpace(Tunnel.Id), Tunnel.Id, Config.Token.Trim())
-                If String.IsNullOrWhiteSpace(Auth) Then Throw New Exception("请先填写 NatApp 隧道的 authtoken")
-                Args = "-authtoken=" & FrpQuote(Auth)
             Case FrpProvider.MeFrp
                 Dim Ini = FrpMeFrpConfig(Config, Tunnel, LegacyIni)
                 If String.IsNullOrWhiteSpace(Ini) Then Ini = FrpBuildIni(Config, Tunnel)
@@ -1281,6 +1268,39 @@ Public Module ModFrp
             Try : Proc.Dispose() : Catch : End Try
             Throw New Exception("启动 FRP 失败：" & ex.Message)
         End Try
+        FrpCurrentSession = Session
+        Return Session
+    End Function
+
+    ''' <summary>NatApp 完全由闭源拓展启动并管理客户端进程，启动器只附加监控返回的 PID。</summary>
+    Private Function FrpStartNatApp(Config As FrpSettings, Tunnel As FrpTunnelInfo) As FrpSession
+        FrpRequireNatAppExtension()
+        Dim Auth = If(Not String.IsNullOrWhiteSpace(Tunnel.Id), Tunnel.Id, Config.Token.Trim())
+        If String.IsNullOrWhiteSpace(Auth) Then Throw New Exception("请先填写 NatApp 隧道的 authtoken")
+        Dim Body As New JObject From {
+            {"token", Config.Token.Trim()},
+            {"authtoken", Auth},
+            {"id", Auth},
+            {"name", Tunnel.DisplayName},
+            {"local_ip", If(String.IsNullOrWhiteSpace(Tunnel.LocalIp), "127.0.0.1", Tunnel.LocalIp)},
+            {"local_port", If(Tunnel.LocalPort > 0, Tunnel.LocalPort, 25565)}}
+        Dim Resp = ModExt.CallExtension("com.tyw.frp.natapp", "natapp.start", Body)
+        Dim Pid = 0
+        If Resp IsNot Nothing Then Integer.TryParse(JStr(Resp, "pid", "processId"), Pid)
+        If Pid <= 0 Then Throw New Exception("NatApp 拓展未返回客户端进程 PID，请确认拓展已启用且版本支持 natapp.start")
+        Dim Proc As Process
+        Try
+            Proc = Process.GetProcessById(Pid)
+        Catch ex As Exception
+            Throw New Exception("NatApp 客户端进程已退出或无法附加监控：" & ex.Message)
+        End Try
+        Dim Session As New FrpSession With {
+            .Process = Proc,
+            .Provider = FrpProvider.NatApp,
+            .TargetAddress = Tunnel.Address,
+            .StartedAt = DateTime.Now,
+            .Log = $"由闭源拓展 com.tyw.frp.natapp 启动，进程 PID {Pid}" & vbCrLf
+        }
         FrpCurrentSession = Session
         Return Session
     End Function

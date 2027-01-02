@@ -16,9 +16,9 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="访问密钥" VerticalAlignment="Center" />
-                        <local:MyTextBox x:Name="TextToken" IsSecret="True" Grid.Column="1" Height="28" HintText="ME Frp 访问密钥（api.mefrp.com）" />
+                        <local:MyTextBox x:Name="TextToken" IsSecret="True" Grid.Column="1" Height="28" HintText="ME Frp 账户访问密钥（个人中心获取，不含 Bearer 前缀）" />
                     </Grid>
-                    <TextBlock Text="令牌获取：ME Frp 控制台 → 账户设置 → 访问密钥。令牌输入框失焦时自动以圆点隐藏。" TextWrapping="Wrap" FontSize="11" Opacity="0.55" Margin="0,0,0,10" />
+                    <TextBlock Text="令牌获取：ME Frp 个人中心 → 账户访问密钥（Token）。只填密钥本体，不要填 Bearer 前缀、客户端鉴权密钥或登录密码，否则会返回 401「用户 Token 为空或格式错误」。令牌输入框失焦时自动以圆点隐藏。" TextWrapping="Wrap" FontSize="11" Opacity="0.55" Margin="0,0,0,10" />
                     <Grid Margin="0,8,0,0" Height="32">
                         <local:MyButton x:Name="BtnSave" MinWidth="110" Text="保存配置" Padding="13,0" HorizontalAlignment="Left" ColorType="Highlight" />
                     </Grid>

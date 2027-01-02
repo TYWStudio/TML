@@ -18,7 +18,7 @@
                         <TextBlock Grid.Column="0" Text="访问密钥" VerticalAlignment="Center" />
                         <local:MyTextBox x:Name="TextToken" IsSecret="True" Grid.Column="1" Height="28" HintText="SakuraFrp 访问密钥（Access Token）" />
                     </Grid>
-                    <TextBlock Text="提示：樱花 Frp 的隧道 id 与访问密钥来自 https://www.natfrp.com/panel/，请妥善保管。" TextWrapping="Wrap" FontSize="11" Opacity="0.55" Margin="0,0,0,10" />
+                    <TextBlock Text="访问密钥获取：樱花 Frp 面板 → 用户中心 → 访问密钥（Access Token），不是登录密码。若 API 返回 500「访问密钥无效」，请重新复制密钥并保存后点击「获取隧道」；公开游戏服务器只能使用带「多线」标记的专用节点。" TextWrapping="Wrap" FontSize="11" Opacity="0.55" Margin="0,0,0,10" />
                     <Grid Margin="0,8,0,0" Height="32">
                         <local:MyButton x:Name="BtnSave" MinWidth="110" Text="保存配置" Padding="13,0" HorizontalAlignment="Left" ColorType="Highlight" />
                     </Grid>

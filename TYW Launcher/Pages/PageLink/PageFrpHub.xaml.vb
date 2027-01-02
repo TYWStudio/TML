@@ -21,6 +21,7 @@ Public Class PageFrpHub
 
     ''' <summary>切换到某个 FRP 服务商子页面（0 自定义 / 1 CHML / 2 Open / 3 樱花 / 4 NatApp / 5 ME Frp）。</summary>
     Public Sub ShowSub(Id As Integer)
+        If Id = 4 AndAlso Not ModFrp.FrpNatAppExtensionLoaded() Then Id = 0
         Dim Target As MyPageRight = Nothing
         Select Case Id
             Case 0
@@ -65,10 +66,12 @@ Public Class PageFrpHub
         PanFrpContent.Children.Add(Target)
     End Sub
 
-    ''' <summary>所有服务商始终可见；NatApp 拓展状态由其子页显示。</summary>
+    ''' <summary>NatApp 只在闭源拓展已加载后显示，未安装时 FRP 分类里完全不出现。</summary>
     Public Sub UpdateExtensions()
         If ItemFrpNatApp Is Nothing Then Return
-        ItemFrpNatApp.Visibility = Visibility.Visible
+        Dim Loaded As Boolean = ModFrp.FrpNatAppExtensionLoaded()
+        ItemFrpNatApp.Visibility = If(Loaded, Visibility.Visible, Visibility.Collapsed)
+        If Not Loaded AndAlso CurrentSub = 4 Then ShowSub(0)
     End Sub
 
     Public Sub Refresh() Implements IRefreshable.Refresh

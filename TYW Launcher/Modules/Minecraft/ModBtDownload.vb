@@ -11,7 +11,7 @@ Imports System.Threading
 Imports Newtonsoft.Json
 Imports Newtonsoft.Json.Linq
 
-''' <summary>服务端 BT/catalog.json 中的一项（aria2c 程序）。</summary>
+''' <summary>服务端 BT/catalog.json 中的一项下载内核（aria2c / aria2-next）。</summary>
 Public Class BtCatalogItem
     Public Property Url As String = ""
     Public Property Sha256 As String = ""
@@ -23,9 +23,16 @@ Public Class BtCatalog
     Public Property Version As String = "1.37.0"
     Public Property Trackers As New List(Of String)()
     Public Property Aria2c As New Dictionary(Of String, BtCatalogItem)()
+    Public Property Aria2Next As New Dictionary(Of String, BtCatalogItem)()
 End Class
 
-''' <summary>单个 BT 下载任务的进度快照。</summary>
+''' <summary>下载内核类型：BT 使用 aria2c，ED2K 使用支持电驴网络的 aria2-next。</summary>
+Public Enum P2PEngine
+    Bt = 0
+    Ed2k = 1
+End Enum
+
+''' <summary>单个 P2P 下载任务的进度快照。</summary>
 Public Class BtTaskState
     Public Property Gid As String = ""
     Public Property Name As String = ""
@@ -39,6 +46,7 @@ Public Class BtTaskState
     Public Property Failed As Boolean = False
     Public Property Stopped As Boolean = False
     Public Property Detail As String = ""
+    Public Property Engine As P2PEngine = P2PEngine.Bt
 
     Public ReadOnly Property Percent As Double
         Get
@@ -49,18 +57,23 @@ Public Class BtTaskState
 End Class
 
 ''' <summary>
-''' 百宝箱 BT 种子下载内核：与 frpc / VoxLink 一样采用「首次使用自动下载」，
-''' 从 TYW 服务端 BT/catalog.json 获取 aria2c 并校验 SHA-256，失败回退官方发布包。
-''' 通过本机回环地址的 aria2 JSON-RPC 添加任务、轮询进度并支持随时停止。
-''' 支持：本地 .torrent 文件、magnet 磁力链接、.torrent / 直链 HTTP(S) URL。
+''' 百宝箱 BT / ED2K 下载内核：与 frpc / VoxLink 一样采用「首次使用自动下载」，
+''' 从 TYW 服务端 BT/catalog.json 获取 aria2c（BT）与 aria2-next（ED2K），
+''' 校验 SHA-256 与 PE 架构，失败回退官方发布包。
+''' 通过本机回环地址的 aria2 兼容 JSON-RPC 添加任务、轮询进度并支持随时停止。
+''' BT 支持：本地 .torrent 文件、magnet 磁力链接、.torrent / 直链 HTTP(S) URL；
+''' ED2K 支持：ed2k://|file|...|/ 电驴链接。
 ''' </summary>
 Module ModBtDownload
 
     Private Const DefaultVersion As String = "1.37.0"
+    Private Const Ed2kVersion As String = "3.1.5"
     Private Const OfficialUrl64 As String = "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip"
     Private Const OfficialUrl32 As String = "https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-32bit-build1.zip"
     Private Const ProxyUrl64 As String = "https://gh-proxy.com/https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip"
     Private Const ProxyUrl32 As String = "https://gh-proxy.com/https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-32bit-build1.zip"
+    Private Const Ed2kOfficialUrl64 As String = "https://github.com/AnInsomniacy/aria2-next/releases/download/v3.1.5/aria2-next-3.1.5-windows-x86_64.exe"
+    Private Const Ed2kProxyUrl64 As String = "https://gh-proxy.com/https://github.com/AnInsomniacy/aria2-next/releases/download/v3.1.5/aria2-next-3.1.5-windows-x86_64.exe"
 
     Private Const DefaultTrackers As String = "udp://tracker.opentrackr.org:1337/announce,udp://open.stealth.si:80/announce,udp://tracker.torrent.eu.org:451/announce,udp://tracker.moeking.me:6969/announce,udp://tracker.openbittorrent.com:6969/announce,https://tracker.gbitt.info:443/announce"
 
@@ -69,6 +82,7 @@ Module ModBtDownload
     Private CurrentState As BtTaskState = Nothing
     Private CurrentGid As String = ""
     Private CurrentSaveDir As String = ""
+    Private CurrentEngine As P2PEngine = P2PEngine.Bt
     Private RpcPort As Integer = 0
     Private RpcSecret As String = ""
     Private StateCallback As Action(Of BtTaskState) = Nothing
@@ -101,9 +115,21 @@ Module ModBtDownload
         End Get
     End Property
 
+    Private ReadOnly Property Ed2kArchKey As String
+        Get
+            Return If(Environment.Is64BitOperatingSystem, "x64", "x86")
+        End Get
+    End Property
+
     Public ReadOnly Property BtAria2cPath As String
         Get
             Return WorkFolder & "aria2c_" & ArchKey & ".exe"
+        End Get
+    End Property
+
+    Public ReadOnly Property Ed2kAria2NextPath As String
+        Get
+            Return WorkFolder & "aria2next_" & Ed2kArchKey & ".exe"
         End Get
     End Property
 
@@ -140,9 +166,58 @@ Module ModBtDownload
         End Get
     End Property
 
-    ''' <summary>默认保存目录：系统「下载\BT下载」。</summary>
-    Public Function BtDefaultSaveDirectory() As String
-        Return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) & "\Downloads\BT下载\"
+    Public ReadOnly Property BtCurrentEngine As P2PEngine
+        Get
+            SyncLock SessionLock
+                Return CurrentEngine
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>默认保存目录：系统「下载\BT下载」或「下载\ED2K下载」。</summary>
+    Public Function BtDefaultSaveDirectory(Optional Engine As P2PEngine = P2PEngine.Bt) As String
+        Return Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) & "\Downloads\" &
+               If(Engine = P2PEngine.Ed2k, "ED2K下载\", "BT下载\")
+    End Function
+
+    ''' <summary>默认保存文件完整路径（留空时按链接推断文件名）。</summary>
+    Public Function P2PDefaultSaveFile(Source As String, Optional Engine As P2PEngine = P2PEngine.Bt) As String
+        Dim Name = ""
+        Dim Clean = If(Source, "").Trim()
+        If Engine = P2PEngine.Ed2k AndAlso Clean.StartsWith("ed2k://", StringComparison.OrdinalIgnoreCase) Then
+            Dim Parts = Clean.Split("|"c)
+            If Parts.Length >= 3 Then Name = Parts(2)
+        ElseIf Clean.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) Then
+            Dim Match = System.Text.RegularExpressions.Regex.Match(Clean, "(?:^|&)dn=([^&]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            If Match.Success Then
+                Try
+                    Name = Uri.UnescapeDataString(Match.Groups(1).Value.Replace("+", " "))
+                Catch
+                    Name = Match.Groups(1).Value
+                End Try
+            End If
+        ElseIf Clean.StartsWith("http://", StringComparison.OrdinalIgnoreCase) OrElse Clean.StartsWith("https://", StringComparison.OrdinalIgnoreCase) Then
+            Try
+                Name = Path.GetFileName(New Uri(Clean).AbsolutePath)
+            Catch
+            End Try
+        ElseIf File.Exists(Clean) Then
+            Name = Path.GetFileNameWithoutExtension(Clean)
+        End If
+        If String.IsNullOrWhiteSpace(Name) Then Name = If(Engine = P2PEngine.Ed2k, "ED2K下载", "BT下载")
+        Dim Invalid = Path.GetInvalidFileNameChars()
+        Dim Sb As New StringBuilder()
+        For Each Ch As Char In Name.Trim()
+            If Invalid.Contains(Ch) OrElse Ch = ControlChars.Cr OrElse Ch = ControlChars.Lf Then
+                Sb.Append("_"c)
+            Else
+                Sb.Append(Ch)
+            End If
+        Next
+        Name = Sb.ToString().Trim("."c, " "c)
+        If Name.Length > 120 Then Name = Name.Substring(0, 120)
+        If String.IsNullOrWhiteSpace(Name) Then Name = If(Engine = P2PEngine.Ed2k, "ED2K下载", "BT下载")
+        Return BtDefaultSaveDirectory(Engine) & Name
     End Function
 
     Private Function BtJStr(Token As JToken, ParamArray Keys As String()) As String
@@ -182,7 +257,7 @@ Module ModBtDownload
                 Return If(ExpectX64, IsX64, IsX86)
             End Using
         Catch ex As Exception
-            Logger.Warn(ex, "校验 aria2c 架构失败")
+            Logger.Warn(ex, "校验下载内核架构失败")
             Return False
         End Try
     End Function
@@ -205,8 +280,8 @@ Module ModBtDownload
     Private Sub BtHttpDownload(Url As String, Target As String)
         Dim Req = CType(WebRequest.Create(Url), HttpWebRequest)
         Req.Method = "GET"
-        Req.Timeout = 45000
-        Req.ReadWriteTimeout = 45000
+        Req.Timeout = 60000
+        Req.ReadWriteTimeout = 60000
         Req.AllowAutoRedirect = True
         Req.UserAgent = $"TYWLauncher/{VersionBaseName}"
         Using Resp = CType(Req.GetResponse(), HttpWebResponse)
@@ -220,32 +295,46 @@ Module ModBtDownload
         If New FileInfo(Target).Length < 65536 Then Throw New Exception("下载的程序体积异常")
     End Sub
 
+    Private Function ParseCatalogJson(Raw As String) As BtCatalog
+        Dim Json = JObject.Parse(Raw)
+        Dim Cat = New BtCatalog With {.Version = If(BtJStr(Json, "version"), DefaultVersion)}
+        Dim Trackers = TryCast(Json("trackers"), JArray)
+        If Trackers IsNot Nothing Then
+            For Each Item In Trackers
+                Dim Text = Item.ToString().Trim()
+                If Not String.IsNullOrWhiteSpace(Text) Then Cat.Trackers.Add(Text)
+            Next
+        End If
+        For Each Pair In New () {
+            Tuple.Create("aria2c", Cat.Aria2c),
+            Tuple.Create("aria2next", Cat.Aria2Next)}
+            Dim Section = TryCast(Json(Pair.Item1), JObject)
+            If Section IsNot Nothing Then
+                For Each Prop In Section.Properties()
+                    Pair.Item2(Prop.Name) = New BtCatalogItem With {
+                        .Url = BtJStr(Prop.Value, "url"),
+                        .Sha256 = BtJStr(Prop.Value, "sha256").ToLowerInvariant(),
+                        .Version = If(BtJStr(Prop.Value, "version"), Cat.Version)}
+                Next
+            End If
+        Next
+        Return Cat
+    End Function
+
     ''' <summary>读取服务端 BT 分发目录，失败时使用本地缓存或内置官方地址。</summary>
     Public Function BtLoadCatalog(Optional Force As Boolean = False) As BtCatalog
         If Not Force AndAlso CachedCatalog IsNot Nothing Then Return CachedCatalog
         Dim Base = BtServerBase
         If Not String.IsNullOrWhiteSpace(Base) Then
             Try
-                Dim Json = JObject.Parse(BtHttpGet(Base & "BT/catalog.json"))
-                Dim Cat = New BtCatalog With {.Version = If(BtJStr(Json, "version"), DefaultVersion)}
-                Dim Trackers = TryCast(Json("trackers"), JArray)
-                If Trackers IsNot Nothing Then
-                    For Each Item In Trackers
-                        Dim Text = Item.ToString().Trim()
-                        If Not String.IsNullOrWhiteSpace(Text) Then Cat.Trackers.Add(Text)
-                    Next
-                End If
-                Dim Aria2 = TryCast(Json("aria2c"), JObject)
-                If Aria2 IsNot Nothing Then
-                    For Each Prop In Aria2.Properties()
-                        Cat.Aria2c(Prop.Name) = New BtCatalogItem With {
-                            .Url = BtJStr(Prop.Value, "url"),
-                            .Sha256 = BtJStr(Prop.Value, "sha256").ToLowerInvariant(),
-                            .Version = If(BtJStr(Prop.Value, "version"), Cat.Version)}
-                    Next
-                End If
+                Dim Cat = ParseCatalogJson(BtHttpGet(Base & "BT/catalog.json"))
                 DirectoryUtils.Create(WorkFolder)
-                File.WriteAllText(CatalogCachePath, Json.ToString(Formatting.None), Encoding.UTF8)
+                File.WriteAllText(CatalogCachePath, JObject.FromObject(New With {
+                    .version = Cat.Version,
+                    .trackers = Cat.Trackers,
+                    .aria2c = Cat.Aria2c,
+                    .aria2next = Cat.Aria2Next
+                }).ToString(Formatting.None), Encoding.UTF8)
                 CachedCatalog = Cat
                 Return Cat
             Catch ex As Exception
@@ -254,26 +343,8 @@ Module ModBtDownload
         End If
         Try
             If File.Exists(CatalogCachePath) Then
-                Dim Json = JObject.Parse(File.ReadAllText(CatalogCachePath, Encoding.UTF8))
-                Dim Cat = New BtCatalog With {.Version = If(BtJStr(Json, "version"), DefaultVersion)}
-                Dim Trackers = TryCast(Json("trackers"), JArray)
-                If Trackers IsNot Nothing Then
-                    For Each Item In Trackers
-                        Dim Text = Item.ToString().Trim()
-                        If Not String.IsNullOrWhiteSpace(Text) Then Cat.Trackers.Add(Text)
-                    Next
-                End If
-                Dim Aria2 = TryCast(Json("aria2c"), JObject)
-                If Aria2 IsNot Nothing Then
-                    For Each Prop In Aria2.Properties()
-                        Cat.Aria2c(Prop.Name) = New BtCatalogItem With {
-                            .Url = BtJStr(Prop.Value, "url"),
-                            .Sha256 = BtJStr(Prop.Value, "sha256").ToLowerInvariant(),
-                            .Version = If(BtJStr(Prop.Value, "version"), Cat.Version)}
-                    Next
-                End If
-                CachedCatalog = Cat
-                Return Cat
+                CachedCatalog = ParseCatalogJson(File.ReadAllText(CatalogCachePath, Encoding.UTF8))
+                Return CachedCatalog
             End If
         Catch ex As Exception
             Logger.Warn(ex, "读取 BT 本地目录缓存失败")
@@ -286,7 +357,29 @@ Module ModBtDownload
         Dim Cat As New BtCatalog With {.Version = DefaultVersion}
         Cat.Aria2c("x64") = New BtCatalogItem With {.Url = ProxyUrl64, .Version = DefaultVersion}
         Cat.Aria2c("x86") = New BtCatalogItem With {.Url = ProxyUrl32, .Version = DefaultVersion}
+        Cat.Aria2Next("x64") = New BtCatalogItem With {.Url = Ed2kProxyUrl64, .Version = Ed2kVersion}
         Return Cat
+    End Function
+
+    ''' <summary>解析目录中的下载候选地址，相对路径自动拼接服务端地址。</summary>
+    Private Function BtCatalogUrls(Item As BtCatalogItem, Arch As String, ParamArray Fallbacks As String()) As List(Of String)
+        Dim Urls As New List(Of String)()
+        If Item IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(Item.Url) Then
+            Dim Primary = Item.Url.Replace("{arch}", Arch)
+            If Not Primary.StartsWith("http://", StringComparison.OrdinalIgnoreCase) AndAlso
+               Not Primary.StartsWith("https://", StringComparison.OrdinalIgnoreCase) Then
+                If Not String.IsNullOrWhiteSpace(BtServerBase) Then
+                    Primary = BtServerBase & Primary.TrimStart("/"c)
+                Else
+                    Primary = ""
+                End If
+            End If
+            If Not String.IsNullOrWhiteSpace(Primary) Then Urls.Add(Primary)
+        End If
+        For Each F In Fallbacks
+            If Not String.IsNullOrWhiteSpace(F) Then Urls.Add(F)
+        Next
+        Return Urls
     End Function
 
     ''' <summary>首次使用时自动下载 aria2c.exe，并按目录 SHA-256 / PE 架构校验。</summary>
@@ -299,31 +392,15 @@ Module ModBtDownload
         Dim ExpectedSha = If(Item IsNot Nothing, Item.Sha256, "")
 
         If File.Exists(Target) AndAlso New FileInfo(Target).Length > 65536 Then
-            Dim ArchOk = BtCheckPeArch(Target, ArchKey = "x64")
-            Dim ShaOk = String.IsNullOrEmpty(ExpectedSha) OrElse BtSha256(Target) = ExpectedSha
-            If ArchOk AndAlso ShaOk Then Return Target
+            If BtCheckPeArch(Target, ArchKey = "x64") AndAlso
+               (String.IsNullOrEmpty(ExpectedSha) OrElse BtSha256(Target) = ExpectedSha) Then Return Target
             Logger.Info("[BT] 本地 aria2c 与目录不匹配，重新下载")
         End If
 
-        Dim Urls As New List(Of String)()
-        If Item IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(Item.Url) Then
-            Dim Primary = Item.Url.Replace("{arch}", ArchKey)
-            If Not Primary.StartsWith("http://", StringComparison.OrdinalIgnoreCase) AndAlso
-               Not Primary.StartsWith("https://", StringComparison.OrdinalIgnoreCase) Then
-                If Not String.IsNullOrWhiteSpace(BtServerBase) Then
-                    Primary = BtServerBase & Primary.TrimStart("/"c)
-                Else
-                    Primary = ""
-                End If
-            End If
-            If Not String.IsNullOrWhiteSpace(Primary) Then Urls.Add(Primary)
-        End If
-        If Not String.IsNullOrWhiteSpace(BtServerBase) Then
-            Urls.Add(BtServerBase & "BT/aria2c_" & ArchKey & ".exe")
-        End If
-        Urls.Add(If(ArchKey = "x64", ProxyUrl64, ProxyUrl32))
-        Urls.Add(If(ArchKey = "x64", OfficialUrl64, OfficialUrl32))
-
+        Dim Urls = BtCatalogUrls(Item, ArchKey,
+                                 If(Not String.IsNullOrWhiteSpace(BtServerBase), BtServerBase & "BT/aria2c_" & ArchKey & ".exe", ""),
+                                 If(ArchKey = "x64", ProxyUrl64, ProxyUrl32),
+                                 If(ArchKey = "x64", OfficialUrl64, OfficialUrl32))
         Dim Temp = Target & ".downloading"
         Dim LastErr As Exception = Nothing
         For Each Url In Urls.Distinct()
@@ -343,10 +420,7 @@ Module ModBtDownload
                             End Using
                         End Using
                     Finally
-                        Try
-                            If File.Exists(ZipTemp) Then File.Delete(ZipTemp)
-                        Catch
-                        End Try
+                        Try : If File.Exists(ZipTemp) Then File.Delete(ZipTemp) : Catch : End Try
                     End Try
                 Else
                     BtHttpDownload(Url, Temp)
@@ -362,18 +436,58 @@ Module ModBtDownload
             Catch ex As Exception
                 LastErr = ex
                 Logger.Warn(ex, $"下载 aria2c 失败：{Url}")
-                Try
-                    If File.Exists(Temp) Then File.Delete(Temp)
-                Catch
-                End Try
+                Try : If File.Exists(Temp) Then File.Delete(Temp) : Catch : End Try
             End Try
         Next
         Throw New Exception("无法自动下载 BT 下载内核 aria2c：" & If(LastErr IsNot Nothing, LastErr.Message, "无可用地址"))
     End Function
 
-    ''' <summary>JSON-RPC 调用本机 aria2 守护进程。</summary>
+    ''' <summary>首次使用时自动下载 aria2-next.exe（ED2K 电驴内核），并校验 SHA-256 / PE 架构。</summary>
+    Public Function Ed2kEnsureAria2Next() As String
+        If Ed2kArchKey <> "x64" Then Throw New Exception("ED2K 下载内核仅支持 64 位 Windows 系统")
+        Dim Target = Ed2kAria2NextPath
+        DirectoryUtils.Create(WorkFolder)
+        Dim Cat = BtLoadCatalog()
+        Dim Item As BtCatalogItem = Nothing
+        If Cat.Aria2Next.ContainsKey("x64") Then Item = Cat.Aria2Next("x64")
+        Dim ExpectedSha = If(Item IsNot Nothing, Item.Sha256, "")
+
+        If File.Exists(Target) AndAlso New FileInfo(Target).Length > 65536 Then
+            If BtCheckPeArch(Target, True) AndAlso
+               (String.IsNullOrEmpty(ExpectedSha) OrElse BtSha256(Target) = ExpectedSha) Then Return Target
+            Logger.Info("[ED2K] 本地 aria2-next 与目录不匹配，重新下载")
+        End If
+
+        Dim Urls = BtCatalogUrls(Item, "x64",
+                                 If(Not String.IsNullOrWhiteSpace(BtServerBase), BtServerBase & "BT/aria2next_x64.exe", ""),
+                                 Ed2kProxyUrl64,
+                                 Ed2kOfficialUrl64)
+        Dim Temp = Target & ".downloading"
+        Dim LastErr As Exception = Nothing
+        For Each Url In Urls.Distinct()
+            Try
+                If File.Exists(Temp) Then File.Delete(Temp)
+                BtHttpDownload(Url, Temp)
+                If Not BtCheckPeArch(Temp, True) Then Throw New Exception("下载的 ED2K 内核架构不匹配")
+                If Not String.IsNullOrEmpty(ExpectedSha) AndAlso BtSha256(Temp) <> ExpectedSha Then
+                    Throw New Exception("下载的 ED2K 内核 SHA-256 校验失败")
+                End If
+                If File.Exists(Target) Then File.Delete(Target)
+                File.Move(Temp, Target)
+                Logger.Info($"[ED2K] 自动下载 aria2-next 完成：{Target}")
+                Return Target
+            Catch ex As Exception
+                LastErr = ex
+                Logger.Warn(ex, $"下载 aria2-next 失败：{Url}")
+                Try : If File.Exists(Temp) Then File.Delete(Temp) : Catch : End Try
+            End Try
+        Next
+        Throw New Exception("无法自动下载 ED2K 下载内核 aria2-next：" & If(LastErr IsNot Nothing, LastErr.Message, "无可用地址"))
+    End Function
+
+    ''' <summary>JSON-RPC 调用本机 aria2 / aria2-next 守护进程。</summary>
     Private Function BtRpc(MethodName As String, Params As JArray, Optional TimeoutMs As Integer = 5000) As JToken
-        If RpcPort <= 0 OrElse String.IsNullOrEmpty(RpcSecret) Then Throw New Exception("BT 下载内核未就绪")
+        If RpcPort <= 0 OrElse String.IsNullOrEmpty(RpcSecret) Then Throw New Exception("下载内核未就绪")
         Dim ReqBody As New JObject From {
             {"jsonrpc", "2.0"},
             {"id", Guid.NewGuid().ToString("N")},
@@ -429,7 +543,7 @@ Module ModBtDownload
         SyncLock SessionLock
             Text = Aria2LastError.Trim()
         End SyncLock
-        Return If(String.IsNullOrEmpty(Text), "", "（aria2c 输出：" & Text & "）")
+        Return If(String.IsNullOrEmpty(Text), "", "（内核输出：" & Text & "）")
     End Function
 
     Private Sub BtEmitState(State As BtTaskState)
@@ -441,7 +555,7 @@ Module ModBtDownload
             Try
                 Handler(State)
             Catch ex As Exception
-                Logger.Warn(ex, "BT 进度回调失败")
+                Logger.Warn(ex, "下载进度回调失败")
             End Try
         End If
     End Sub
@@ -454,29 +568,62 @@ Module ModBtDownload
         Return Port
     End Function
 
-    ''' <summary>启动一个 BT 下载任务。Source 可以是本地 .torrent 文件、magnet 链接或 http(s) 链接。</summary>
-    Public Function BtStartDownload(Source As String, Optional SaveDir As String = "", Optional OnState As Action(Of BtTaskState) = Nothing) As Boolean
-        Dim CleanSource = If(Source, "").Trim()
-        If String.IsNullOrWhiteSpace(CleanSource) Then Throw New ArgumentException("请输入种子文件路径或下载链接")
-        If String.IsNullOrWhiteSpace(SaveDir) Then SaveDir = BtDefaultSaveDirectory()
-        If Not SaveDir.EndsWith("\", StringComparison.Ordinal) Then SaveDir &= "\"
-        Directory.CreateDirectory(SaveDir)
+    Private Function EngineLabel(Engine As P2PEngine) As String
+        Return If(Engine = P2PEngine.Ed2k, "ED2K", "BT")
+    End Function
 
-        Dim IsFile = File.Exists(CleanSource) AndAlso CleanSource.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)
-        Dim IsMagnet = CleanSource.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)
-        Dim IsHttp = CleanSource.StartsWith("http://", StringComparison.OrdinalIgnoreCase) OrElse CleanSource.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-        If Not IsFile AndAlso Not IsMagnet AndAlso Not IsHttp Then
-            Throw New ArgumentException("仅支持本地 .torrent 文件、magnet 磁力链接或 http(s) 种子/文件链接")
+    ''' <summary>启动一个 BT 下载任务。Source 可以是本地 .torrent 文件、magnet 链接或 http(s) 链接；SaveFile 为保存文件完整路径。</summary>
+    Public Function BtStartDownload(Source As String, Optional SaveFile As String = "", Optional OnState As Action(Of BtTaskState) = Nothing) As Boolean
+        Return P2PStartDownload(P2PEngine.Bt, Source, SaveFile, OnState)
+    End Function
+
+    ''' <summary>启动一个 ED2K 电驴下载任务。Source 为 ed2k://|file|...|/ 链接；SaveFile 为保存文件完整路径。</summary>
+    Public Function Ed2kStartDownload(Source As String, Optional SaveFile As String = "", Optional OnState As Action(Of BtTaskState) = Nothing) As Boolean
+        Return P2PStartDownload(P2PEngine.Ed2k, Source, SaveFile, OnState)
+    End Function
+
+    Private Function P2PStartDownload(Engine As P2PEngine, Source As String, SaveFile As String, OnState As Action(Of BtTaskState)) As Boolean
+        Dim CleanSource = If(Source, "").Trim()
+        If String.IsNullOrWhiteSpace(CleanSource) Then Throw New ArgumentException("请输入种子文件路径、下载链接或 ed2k 链接")
+        If Engine = P2PEngine.Ed2k AndAlso Ed2kArchKey <> "x64" Then
+            Throw New ArgumentException("ED2K 下载内核仅支持 64 位 Windows 系统")
         End If
-        If IsFile AndAlso New FileInfo(CleanSource).Length > 50 * 1024 * 1024 Then
-            Throw New ArgumentException("种子文件超过 50 MB，请确认文件是否正确")
+
+        Dim IsFile = False
+        Dim IsMagnet = False
+        Dim IsEd2k = False
+        If Engine = P2PEngine.Ed2k Then
+            IsEd2k = CleanSource.StartsWith("ed2k://", StringComparison.OrdinalIgnoreCase) AndAlso CleanSource.Contains("|file|")
+            If Not IsEd2k Then Throw New ArgumentException("ED2K 仅支持 ed2k://|file|文件名|大小|MD4哈希|/ 格式的文件链接")
+        Else
+            IsFile = File.Exists(CleanSource) AndAlso CleanSource.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)
+            IsMagnet = CleanSource.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)
+            Dim IsHttp = CleanSource.StartsWith("http://", StringComparison.OrdinalIgnoreCase) OrElse CleanSource.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            If Not IsFile AndAlso Not IsMagnet AndAlso Not IsHttp Then
+                Throw New ArgumentException("仅支持本地 .torrent 文件、magnet 磁力链接或 http(s) 种子/文件链接")
+            End If
+            If IsFile AndAlso New FileInfo(CleanSource).Length > 50 * 1024 * 1024 Then
+                Throw New ArgumentException("种子文件超过 50 MB，请确认文件是否正确")
+            End If
         End If
+
+        Dim TargetFile = If(SaveFile, "").Trim()
+        If String.IsNullOrWhiteSpace(TargetFile) Then TargetFile = P2PDefaultSaveFile(CleanSource, Engine)
+        If Directory.Exists(TargetFile) OrElse TargetFile.EndsWith("\", StringComparison.Ordinal) OrElse TargetFile.EndsWith("/", StringComparison.Ordinal) Then
+            TargetFile = Path.Combine(TargetFile.TrimEnd("\"c, "/"c), Path.GetFileName(P2PDefaultSaveFile(CleanSource, Engine)))
+        End If
+        Dim OutName = Path.GetFileName(TargetFile)
+        Dim SaveDir = Path.GetDirectoryName(TargetFile)
+        If String.IsNullOrWhiteSpace(SaveDir) Then SaveDir = BtDefaultSaveDirectory(Engine)
+        If String.IsNullOrWhiteSpace(OutName) Then OutName = Path.GetFileName(P2PDefaultSaveFile(CleanSource, Engine))
+        Directory.CreateDirectory(SaveDir)
 
         Dim Init As BtTaskState = Nothing
         SyncLock SessionLock
             If CurrentState IsNot Nothing AndAlso Not CurrentState.Finished AndAlso Not CurrentState.Failed AndAlso Not CurrentState.Stopped Then
                 Return False
             End If
+            CurrentEngine = Engine
             CurrentSaveDir = SaveDir
             CurrentGid = ""
             CurrentProcess = Nothing
@@ -485,29 +632,31 @@ Module ModBtDownload
             Aria2LastError = ""
             StateCallback = OnState
             Init = New BtTaskState With {
-                .Name = If(IsFile, Path.GetFileName(CleanSource), If(IsMagnet, "磁力链接任务", CleanSource.Split("?"c)(0).Split("/"c).Last())),
-                .StatusText = "正在准备 BT 下载内核……",
-                .Detail = CleanSource
+                .Engine = Engine,
+                .Name = OutName,
+                .StatusText = "正在准备 " & EngineLabel(Engine) & " 下载内核……",
+                .Detail = TargetFile
             }
             CurrentState = Init
         End SyncLock
         BtEmitState(Init)
 
-        RunInNewThread(Sub() BtWorker(CleanSource, SaveDir, IsFile, IsMagnet), "BT Download")
+        RunInNewThread(Sub() P2PWorker(Engine, CleanSource, SaveDir, OutName, IsFile, IsMagnet), EngineLabel(Engine) & " Download")
         Return True
     End Function
 
-    Private Sub BtWorker(Source As String, SaveDir As String, IsFile As Boolean, IsMagnet As Boolean)
+    Private Sub P2PWorker(Engine As P2PEngine, Source As String, SaveDir As String, OutName As String, IsFile As Boolean, IsMagnet As Boolean)
         Dim State As BtTaskState = Nothing
         Dim Proc As Process = Nothing
+        Dim Label = EngineLabel(Engine)
         Try
             SyncLock SessionLock
                 State = CurrentState
             End SyncLock
             If State Is Nothing Then Return
 
-            Dim Exe = BtEnsureAria2c()
-            State.StatusText = "正在连接 BT 网络……"
+            Dim Exe = If(Engine = P2PEngine.Ed2k, Ed2kEnsureAria2Next(), BtEnsureAria2c())
+            State.StatusText = "正在连接 " & Label & " 网络……"
             BtEmitState(State)
 
             RpcPort = BtPickFreePort()
@@ -517,35 +666,45 @@ Module ModBtDownload
             End Using
             RpcSecret = BitConverter.ToString(RandBytes).Replace("-", "").ToLowerInvariant()
 
-            Dim Cat = BtLoadCatalog()
-            Dim TrackerText = If(Cat.Trackers.Count > 0, String.Join(",", Cat.Trackers), DefaultTrackers)
             Dim Args As New StringBuilder()
-            Args.Append("--no-conf=true ")
-            Args.Append("--enable-rpc=true ")
+            Args.Append("--no-conf ")
+            Args.Append("--enable-rpc ")
             Args.Append("--rpc-listen-all=false ")
             Args.Append("--rpc-listen-port=").Append(RpcPort).Append(" ")
             Args.Append("--rpc-secret=").Append(RpcSecret).Append(" ")
             Args.Append("--dir=""").Append(SaveDir.TrimEnd("\"c)).Append(""" ")
-            Args.Append("--continue=true ")
-            Args.Append("--auto-file-renaming=true ")
+            Args.Append("--out=""").Append(OutName.Replace("""", "'")).Append(""" ")
+            Args.Append("--continue ")
+            Args.Append("--auto-file-renaming ")
             Args.Append("--allow-overwrite=false ")
-            Args.Append("--follow-torrent=true ")
-            Args.Append("--bt-save-metadata=true ")
-            Args.Append("--enable-dht=true ")
-            Args.Append("--enable-peer-exchange=true ")
-            Args.Append("--bt-enable-lpd=true ")
-            Args.Append("--bt-tracker=").Append(TrackerText).Append(" ")
-            Args.Append("--bt-tracker-connect-timeout=10 ")
-            Args.Append("--bt-tracker-timeout=10 ")
-            Args.Append("--bt-max-peers=0 ")
-            Args.Append("--max-connection-per-server=4 ")
-            Args.Append("--split=16 ")
-            Args.Append("--min-split-size=2M ")
-            Args.Append("--disk-cache=32M ")
             Args.Append("--file-allocation=none ")
-            Args.Append("--seed-time=0 ")
             Args.Append("--summary-interval=0 ")
             Args.Append("--console-log-level=warn ")
+
+            If Engine = P2PEngine.Bt Then
+                Dim Cat = BtLoadCatalog()
+                Dim TrackerText = If(Cat.Trackers.Count > 0, String.Join(",", Cat.Trackers), DefaultTrackers)
+                Args.Append("--follow-torrent=true ")
+                Args.Append("--bt-save-metadata=true ")
+                Args.Append("--enable-dht=true ")
+                Args.Append("--enable-peer-exchange=true ")
+                Args.Append("--bt-enable-lpd=true ")
+                Args.Append("--bt-tracker=").Append(TrackerText).Append(" ")
+                Args.Append("--bt-tracker-connect-timeout=10 ")
+                Args.Append("--bt-tracker-timeout=10 ")
+                Args.Append("--bt-max-peers=0 ")
+                Args.Append("--max-connection-per-server=4 ")
+                Args.Append("--split=16 ")
+                Args.Append("--min-split-size=2M ")
+                Args.Append("--disk-cache=32M ")
+                Args.Append("--seed-time=0 ")
+            Else
+                'aria2-next：ED2K / Kad 网络，随机端口避免与本机其他客户端冲突
+                Args.Append("--ed2k-port-mapping=false ")
+                Args.Append("--ed2k-listen-port=0 ")
+                Args.Append("--ed2k-udp-listen-port=0 ")
+                Args.Append("--ed2k-max-connections=100 ")
+            End If
 
             Dim Psi As New ProcessStartInfo(Exe, Args.ToString()) With {
                 .WorkingDirectory = SaveDir,
@@ -554,7 +713,7 @@ Module ModBtDownload
                 .RedirectStandardError = True,
                 .WindowStyle = ProcessWindowStyle.Hidden}
             Proc = Process.Start(Psi)
-            If Proc Is Nothing Then Throw New Exception("无法启动 aria2c 进程")
+            If Proc Is Nothing Then Throw New Exception("无法启动 " & Label & " 下载内核进程")
             AddHandler Proc.ErrorDataReceived, AddressOf OnAria2Error
             Proc.BeginErrorReadLine()
             SyncLock SessionLock
@@ -564,7 +723,7 @@ Module ModBtDownload
             '等待 RPC 服务就绪
             Dim Ready As Boolean = False
             For I As Integer = 1 To 60
-                If Proc.HasExited Then Throw New Exception("BT 内核进程意外退出（代码 " & Proc.ExitCode & "）" & BtAria2ErrorDetail())
+                If Proc.HasExited Then Throw New Exception(Label & " 内核进程意外退出（代码 " & Proc.ExitCode & "）" & BtAria2ErrorDetail())
                 Try
                     Dim Ver = BtRpc("aria2.getVersion", New JArray("token:" & RpcSecret), 1500)
                     If Ver IsNot Nothing Then
@@ -575,7 +734,7 @@ Module ModBtDownload
                     Thread.Sleep(250)
                 End Try
             Next
-            If Not Ready Then Throw New Exception("BT 下载内核 RPC 启动超时" & BtAria2ErrorDetail())
+            If Not Ready Then Throw New Exception(Label & " 下载内核 RPC 启动超时" & BtAria2ErrorDetail())
 
             Dim AddParams As JArray
             If IsFile Then
@@ -588,10 +747,10 @@ Module ModBtDownload
                 AddParams = BtRpcParams(UriList)
                 CurrentGid = BtJStr(BtRpc("aria2.addUri", AddParams), "gid")
             End If
-            If String.IsNullOrEmpty(CurrentGid) Then Throw New Exception("aria2 未返回任务 GID")
+            If String.IsNullOrEmpty(CurrentGid) Then Throw New Exception("下载内核未返回任务 GID")
 
             Dim Fields As New JArray()
-            For Each F In {"gid", "status", "totalLength", "completedLength", "downloadSpeed", "connections", "errorMessage", "files", "bittorrent"}
+            For Each F In {"gid", "status", "totalLength", "completedLength", "downloadSpeed", "connections", "errorMessage", "files", "bittorrent", "ed2k"}
                 Fields.Add(F)
             Next
 
@@ -603,7 +762,7 @@ Module ModBtDownload
                 Try
                     Info = BtRpc("aria2.tellStatus", BtRpcParams(CurrentGid, Fields), 4000)
                 Catch ex As Exception
-                    If Proc.HasExited Then Throw New Exception("BT 内核已退出：" & ex.Message)
+                    If Proc.HasExited Then Throw New Exception(Label & " 内核已退出：" & ex.Message)
                     Continue While
                 End Try
                 If Info Is Nothing Then Continue While
@@ -615,11 +774,18 @@ Module ModBtDownload
                 State.Connections = If(CIntSafe(BtJStr(Info, "connections")), 0)
                 State.ErrorMessage = BtJStr(Info, "errorMessage")
 
-                Dim BtInfo = TryCast(Info("bittorrent"), JObject)
-                If BtInfo IsNot Nothing Then
-                    Dim InfoDict = TryCast(BtInfo("info"), JObject)
-                    Dim TorrentName = BtJStr(InfoDict, "name")
-                    If Not String.IsNullOrWhiteSpace(TorrentName) Then State.Name = TorrentName
+                Dim Ed2kInfo = TryCast(Info("ed2k"), JObject)
+                If Ed2kInfo IsNot Nothing Then
+                    Dim Ed2kName = BtJStr(Ed2kInfo, "name")
+                    If Not String.IsNullOrWhiteSpace(Ed2kName) Then State.Name = Ed2kName
+                End If
+                If Engine = P2PEngine.Bt Then
+                    Dim BtInfo = TryCast(Info("bittorrent"), JObject)
+                    If BtInfo IsNot Nothing Then
+                        Dim InfoDict = TryCast(BtInfo("info"), JObject)
+                        Dim TorrentName = BtJStr(InfoDict, "name")
+                        If Not String.IsNullOrWhiteSpace(TorrentName) Then State.Name = TorrentName
+                    End If
                 End If
                 If String.IsNullOrWhiteSpace(State.Name) Then
                     Dim Files = TryCast(Info("files"), JArray)
@@ -631,7 +797,11 @@ Module ModBtDownload
 
                 Select Case RawStatus.ToLowerInvariant()
                     Case "active", "waiting"
-                        State.StatusText = If(State.TotalLength > 0, "下载中 " & State.Percent.ToString("0.0") & "%", "正在获取种子元数据（做种人数可能影响速度）")
+                        If Engine = P2PEngine.Ed2k Then
+                            State.StatusText = If(State.TotalLength > 0, "ED2K 下载中 " & State.Percent.ToString("0.0") & "%", "正在连接 ED2K 网络……")
+                        Else
+                            State.StatusText = If(State.TotalLength > 0, "下载中 " & State.Percent.ToString("0.0") & "%", "正在获取种子元数据（做种人数可能影响速度）")
+                        End If
                         State.Detail = FormatSpeed(State.DownloadSpeed) & " · " & State.Connections & " 个连接"
                     Case "paused"
                         State.StatusText = "已暂停"
@@ -641,15 +811,15 @@ Module ModBtDownload
                         State.Detail = "已保存至 " & SaveDir
                         State.Finished = True
                         BtEmitState(State)
-                        Hint("BT 下载完成：" & State.Name & "（保存于 " & SaveDir & "）", HintType.Green)
+                        Hint(Label & " 下载完成：" & State.Name & "（保存于 " & SaveDir & "）", HintType.Green)
                         BtShutdownRpc()
                         Return
                     Case "error"
                         State.Failed = True
                         State.StatusText = "下载失败"
-                        State.Detail = If(String.IsNullOrWhiteSpace(State.ErrorMessage), "aria2 报告错误", State.ErrorMessage)
+                        State.Detail = If(String.IsNullOrWhiteSpace(State.ErrorMessage), Label & " 内核报告错误", State.ErrorMessage)
                         BtEmitState(State)
-                        Logger.Error(New Exception(State.Detail), "BT 下载失败")
+                        Logger.Error(New Exception(State.Detail), Label & " 下载失败")
                         BtShutdownRpc()
                         Return
                     Case "removed"
@@ -666,7 +836,7 @@ Module ModBtDownload
                 End If
             End While
         Catch ex As Exception
-            Logger.Error(ex, "BT 下载失败")
+            Logger.Error(ex, If(Engine = P2PEngine.Ed2k, "ED2K 下载失败", "BT 下载失败"))
             If State IsNot Nothing Then
                 State.Failed = True
                 State.StatusText = "下载失败"
@@ -678,12 +848,12 @@ Module ModBtDownload
             Try
                 If Proc IsNot Nothing AndAlso Not Proc.HasExited Then BtShutdownRpc()
             Catch ex As Exception
-                Logger.Warn(ex, "关闭 BT 内核失败")
+                Logger.Warn(ex, "关闭下载内核失败")
             End Try
         End Try
     End Sub
 
-    ''' <summary>停止当前 BT 下载任务并关闭 aria2 守护进程。</summary>
+    ''' <summary>停止当前下载任务并关闭下载内核守护进程。</summary>
     Public Sub BtStopDownload()
         Dim Gid = CurrentGid
         Dim State = CurrentState

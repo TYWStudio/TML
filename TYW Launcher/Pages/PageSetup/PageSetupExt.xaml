@@ -28,6 +28,16 @@
                                Foreground="{DynamicResource ColorBrushGray3}" Text="正在读取拓展列表……" />
                 </Grid>
             </local:MyCard>
+            <local:MyCard Margin="0,0,0,15" Title="联机拓展">
+                <StackPanel Margin="21,40,21,18">
+                    <TextBlock Margin="0,0,0,12" TextWrapping="Wrap" LineHeight="19" FontSize="12.5" Opacity="0.75"
+                               Text="闭源联机拓展不在启动器内置，联网安装并启用后才会出现在「联机 → FRP」分类中。目前提供 NatApp FRP 拓展（com.tyw.frp.natapp），由 TYW 服务端分发并校验 SHA-256。" />
+                    <StackPanel Orientation="Horizontal">
+                        <local:MyButton x:Name="BtnInstallNatAppExt" Text="联网安装 NatApp 拓展" MinWidth="190" Height="35" Padding="13,0" ColorType="Highlight" />
+                    </StackPanel>
+                    <TextBlock x:Name="LabNatAppExt" Margin="0,10,0,0" FontSize="12" Opacity="0.6" TextWrapping="Wrap" Text="" />
+                </StackPanel>
+            </local:MyCard>
             <StackPanel x:Name="PanExtList" />
             <local:MyCard Margin="0,0,0,15" Title="开发拓展">
                 <StackPanel Margin="21,40,21,18">

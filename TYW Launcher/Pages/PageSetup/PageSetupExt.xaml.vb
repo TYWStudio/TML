@@ -9,6 +9,7 @@ Public Class PageSetupExt
         AddHandler BtnImport.Click, AddressOf BtnImport_Click
         AddHandler BtnRefresh.Click, AddressOf BtnRefresh_Click
         AddHandler BtnOpenDir.Click, AddressOf BtnOpenDir_Click
+        AddHandler BtnInstallNatAppExt.Click, AddressOf BtnInstallNatAppExt_Click
         SetupDragDrop()
         ScanAndRefresh()
     End Sub
@@ -21,6 +22,47 @@ Public Class PageSetupExt
             Logger.Warn(ex, "扫描拓展失败")
         End Try
         RefreshList()
+        UpdateNatAppExtStatus()
+        FrmLinkLeft?.UpdateLinkExtensions()
+    End Sub
+
+    Private Sub UpdateNatAppExtStatus()
+        If LabNatAppExt Is Nothing Then Return
+        Dim Ext = ModExt.GetInfo("com.tyw.frp.natapp")
+        If ModFrp.FrpNatAppExtensionLoaded() Then
+            LabNatAppExt.Text = "NatApp 拓展已启用（版本 " & If(Ext IsNot Nothing, Ext.Version, "1.0.0") & "），可在「联机 → FRP → NatApp」中使用。"
+            BtnInstallNatAppExt.Text = "重新安装 NatApp 拓展"
+        ElseIf Ext IsNot Nothing AndAlso Ext.State = ExtState.Error Then
+            LabNatAppExt.Text = "NatApp 拓展加载失败：" & Ext.ErrorMessage
+            BtnInstallNatAppExt.Text = "重新安装 NatApp 拓展"
+        ElseIf Ext IsNot Nothing Then
+            LabNatAppExt.Text = "NatApp 拓展已安装但未启用，请在下方拓展列表中确认权限并启用。"
+            BtnInstallNatAppExt.Text = "重新安装 NatApp 拓展"
+        Else
+            LabNatAppExt.Text = "NatApp 拓展尚未安装，点击上方按钮从 TYW 服务端联网下载。"
+            BtnInstallNatAppExt.Text = "联网安装 NatApp 拓展"
+        End If
+    End Sub
+
+    Private Sub BtnInstallNatAppExt_Click(sender As Object, e As EventArgs)
+        BtnInstallNatAppExt.IsEnabled = False
+        RunInNewThread(Sub()
+                        Try
+                            Dim Label = ModFrp.FrpInstallLinkExtension("com.tyw.frp.natapp")
+                            RunInUi(Sub()
+                                        Hint("NatApp 闭源拓展已加载：" & Label, Log:=False)
+                                        ScanAndRefresh()
+                                    End Sub)
+                        Catch ex As Exception
+                            Logger.Warn(ex, "安装 NatApp 拓展失败")
+                            RunInUi(Sub() MyMsgBox("安装 NatApp 拓展失败：" & ex.Message, "联机拓展", "确定"))
+                        Finally
+                            RunInUi(Sub()
+                                        BtnInstallNatAppExt.IsEnabled = True
+                                        UpdateNatAppExtStatus()
+                                    End Sub)
+                        End Try
+                    End Sub, "Install NatApp Ext")
     End Sub
 
     Private Sub BtnRefresh_Click(sender As Object, e As EventArgs)

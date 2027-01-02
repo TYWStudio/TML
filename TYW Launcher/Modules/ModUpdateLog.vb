@@ -7,6 +7,20 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 290 '1.1.70 正式版
+                Return ("1.1.70", New String() {
+                    "百宝箱「文件下载」：保存目录改为「保存文件」，使用系统标准大文件保存对话框选择确切的目标文件名，BT 与 ED2K 均支持自定义保存文件",
+                    "百宝箱新增 ED2K 电驴下载：支持 ed2k://|file|…… 链接，首次使用自动从服务端下载并校验 aria2-next 内核，实时显示进度/速度并支持停止与打开目录",
+                    "修复樱花 Frp 报 HTTP 500：正确解析 API 错误响应体显示真实原因，并按官方 v4 接口适配隧道数组、export/remote 地址与创建/删除参数",
+                    "修复 ME Frp 401：自动去除多余的 Bearer 前缀，明确提示在个人中心获取「账户访问密钥」并展示服务端具体错误",
+                    "NatApp 回归纯闭源拓展：启动器不再内置 NatApp 客户端与本地隧道，需在「设置 → 拓展」联网安装后才会在 FRP 分类中出现"})
+            Case 291 '1.1.70 快照版
+                Return ("1.1.70 快照版", New String() {
+                    "与正式版同步：保存文件选择、ED2K 下载、樱花 Frp / ME Frp API 修复与 NatApp 纯拓展化"})
+            Case 292 '1.1.70 内测版
+                Return ("1.1.70 内测版", New String() {
+                    "与正式版同源：验证 ED2K 内核自动分发与 FRP 服务商鉴权错误提示",
+                    "内测版不提供自动更新"})
             Case 287 '1.1.69 正式版
                 Return ("1.1.69", New String() {
                     "修复百宝箱 BT 种子下载「BT 下载内核 RPC 启动超时」：修正 aria2 JSON-RPC 方法名（点号），并强制本机回环 RPC 绕过系统代理",

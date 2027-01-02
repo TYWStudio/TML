@@ -271,29 +271,58 @@
         StartCustomDownload(Url, TextTestDownloadName.Text.Trim)
     End Sub
 
-    '---------- BT 种子下载 ----------
+    '---------- BT 种子下载 / ED2K 电驴下载 ----------
 
-    Private Sub UpdateBtUi(State As BtTaskState)
+    Private Sub UpdateP2PUi(State As BtTaskState, Bar As ProgressBar, Lab As TextBlock, BtnStart As MyButton, BtnStop As MyButton)
         RunInUi(Sub()
                     If State Is Nothing Then
-                        BarBt.Value = 0
-                        TextBtStatus.Text = "就绪"
-                        BtnBtStart.IsEnabled = True
-                        BtnBtStop.IsEnabled = False
+                        Bar.Value = 0
+                        Lab.Text = "就绪"
+                        BtnStart.IsEnabled = True
+                        BtnStop.IsEnabled = False
                         Return
                     End If
-                    BarBt.Value = If(State.TotalLength > 0, State.Percent, 0)
+                    Bar.Value = If(State.TotalLength > 0, State.Percent, 0)
                     Dim Text = State.StatusText
                     If State.TotalLength > 0 Then
                         Text &= "（" & Math.Round(State.CompletedLength / 1024.0 / 1024.0, 1) & " / " &
                                 Math.Round(State.TotalLength / 1024.0 / 1024.0, 1) & " MB）"
                     End If
                     If Not String.IsNullOrWhiteSpace(State.Detail) Then Text &= " · " & State.Detail
-                    TextBtStatus.Text = Text
+                    Lab.Text = Text
                     Dim Active As Boolean = Not (State.Finished OrElse State.Failed OrElse State.Stopped)
-                    BtnBtStart.IsEnabled = Not Active
-                    BtnBtStop.IsEnabled = Active
+                    BtnStart.IsEnabled = Not Active
+                    BtnStop.IsEnabled = Active
                 End Sub)
+    End Sub
+
+    ''' <summary>使用系统标准的大文件保存对话框选择目标文件，不再使用旧式小目录选择框。</summary>
+    Private Function PickSaveFilePath(Title As String, CurrentText As String, DefaultDir As String) As String
+        Dim InitialDir = DefaultDir
+        Dim FileName As String = ""
+        If Not String.IsNullOrWhiteSpace(CurrentText) Then
+            Try
+                Dim Dir = Path.GetDirectoryName(CurrentText.Trim)
+                If Not String.IsNullOrWhiteSpace(Dir) AndAlso Directory.Exists(Dir) Then InitialDir = Dir
+                FileName = Path.GetFileName(CurrentText.Trim)
+            Catch
+            End Try
+        End If
+        If String.IsNullOrWhiteSpace(FileName) Then FileName = "下载文件"
+        Dim Dialog As New Microsoft.Win32.SaveFileDialog With {
+            .Title = Title,
+            .Filter = "所有文件 (*.*)|*.*",
+            .AddExtension = False,
+            .OverwritePrompt = False,
+            .ValidateNames = True,
+            .InitialDirectory = InitialDir,
+            .FileName = FileName}
+        If Dialog.ShowDialog() = True Then Return Dialog.FileName
+        Return ""
+    End Function
+
+    Private Sub UpdateBtUi(State As BtTaskState)
+        UpdateP2PUi(State, BarBt, TextBtStatus, BtnBtStart, BtnBtStop)
     End Sub
 
     Private Sub OnBtState(State As BtTaskState)
@@ -313,15 +342,12 @@
         End Try
     End Sub
 
-    Private Sub BtnBtPickFolder_Click(sender As Object, e As EventArgs) Handles BtnBtPickFolder.Click
+    Private Sub BtnBtPickSaveFile_Click(sender As Object, e As EventArgs) Handles BtnBtPickSaveFile.Click
         Try
-            Dim Dialog As New System.Windows.Forms.FolderBrowserDialog With {
-                .Description = "选择 BT 下载保存目录",
-                .ShowNewFolderButton = True}
-            If Not String.IsNullOrWhiteSpace(TextBtSaveDir.Text) Then Dialog.SelectedPath = TextBtSaveDir.Text.Trim
-            If Dialog.ShowDialog() = System.Windows.Forms.DialogResult.OK Then TextBtSaveDir.Text = Dialog.SelectedPath
+            Dim Picked = PickSaveFilePath("选择 BT 保存文件", TextBtSaveFile.Text, ModBtDownload.BtDefaultSaveDirectory(P2PEngine.Bt))
+            If Not String.IsNullOrEmpty(Picked) Then TextBtSaveFile.Text = Picked
         Catch ex As Exception
-            Hint("选择保存目录失败：" & ex.Message, HintType.Red)
+            Hint("选择保存文件失败：" & ex.Message, HintType.Red)
         End Try
     End Sub
 
@@ -332,8 +358,8 @@
             Return
         End If
         Try
-            Dim Started As Boolean = ModBtDownload.BtStartDownload(Source, TextBtSaveDir.Text.Trim, AddressOf OnBtState)
-            If Not Started Then Hint("已有 BT 任务正在下载，请先停止当前任务。", HintType.Blue)
+            Dim Started As Boolean = ModBtDownload.BtStartDownload(Source, TextBtSaveFile.Text.Trim, AddressOf OnBtState)
+            If Not Started Then Hint("已有 P2P 任务正在下载，请先停止当前任务。", HintType.Blue)
         Catch ex As ArgumentException
             MyMsgBox(ex.Message, "BT 种子下载")
         Catch ex As Exception
@@ -347,8 +373,8 @@
 
     Private Sub BtnBtOpenFolder_Click(sender As Object, e As EventArgs) Handles BtnBtOpenFolder.Click
         Try
-            Dim Target As String = TextBtSaveDir.Text.Trim
-            If String.IsNullOrWhiteSpace(Target) Then Target = ModBtDownload.BtDefaultSaveDirectory()
+            Dim Target = If(String.IsNullOrWhiteSpace(TextBtSaveFile.Text), "", Path.GetDirectoryName(TextBtSaveFile.Text.Trim))
+            If String.IsNullOrWhiteSpace(Target) Then Target = ModBtDownload.BtDefaultSaveDirectory(P2PEngine.Bt)
             Directory.CreateDirectory(Target)
             Process.Start("explorer.exe", Target)
         Catch ex As Exception
@@ -361,6 +387,86 @@
             Dim Files = TryCast(e.Data.GetData(DataFormats.FileDrop), String())
             If Files IsNot Nothing AndAlso Files.Length > 0 Then
                 TextBtSource.Text = Files(0)
+                e.Handled = True
+            End If
+        End If
+    End Sub
+
+    '---------- ED2K 电驴下载 ----------
+
+    Private Sub UpdateEd2kUi(State As BtTaskState)
+        UpdateP2PUi(State, BarEd2k, TextEd2kStatus, BtnEd2kStart, BtnEd2kStop)
+    End Sub
+
+    Private Sub OnEd2kState(State As BtTaskState)
+        UpdateEd2kUi(State)
+    End Sub
+
+    Private Sub BtnEd2kPickSaveFile_Click(sender As Object, e As EventArgs) Handles BtnEd2kPickSaveFile.Click
+        Try
+            Dim HintName = ""
+            Dim Link = TextEd2kLink.Text.Trim()
+            If Link.StartsWith("ed2k://", StringComparison.OrdinalIgnoreCase) Then
+                Dim Parts = Link.Split("|"c)
+                If Parts.Length >= 3 Then HintName = Parts(2)
+            End If
+            Dim Current = TextEd2kSaveFile.Text
+            If String.IsNullOrWhiteSpace(Current) AndAlso Not String.IsNullOrWhiteSpace(HintName) Then
+                Current = Path.Combine(ModBtDownload.BtDefaultSaveDirectory(P2PEngine.Ed2k), HintName)
+            End If
+            Dim Picked = PickSaveFilePath("选择 ED2K 保存文件", Current, ModBtDownload.BtDefaultSaveDirectory(P2PEngine.Ed2k))
+            If Not String.IsNullOrEmpty(Picked) Then TextEd2kSaveFile.Text = Picked
+        Catch ex As Exception
+            Hint("选择保存文件失败：" & ex.Message, HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub BtnEd2kStart_Click(sender As Object, e As EventArgs) Handles BtnEd2kStart.Click
+        Dim Link As String = TextEd2kLink.Text.Trim
+        If String.IsNullOrWhiteSpace(Link) Then
+            MyMsgBox("请先输入 ed2k://|file|…… 格式的电驴链接。", "ED2K 下载")
+            Return
+        End If
+        Try
+            Dim Started As Boolean = ModBtDownload.Ed2kStartDownload(Link, TextEd2kSaveFile.Text.Trim, AddressOf OnEd2kState)
+            If Not Started Then Hint("已有 P2P 任务正在下载，请先停止当前任务。", HintType.Blue)
+        Catch ex As ArgumentException
+            MyMsgBox(ex.Message, "ED2K 下载")
+        Catch ex As Exception
+            Logger.Error(ex, "启动 ED2K 下载失败")
+        End Try
+    End Sub
+
+    Private Sub BtnEd2kStop_Click(sender As Object, e As EventArgs) Handles BtnEd2kStop.Click
+        ModBtDownload.BtStopDownload()
+    End Sub
+
+    Private Sub BtnEd2kOpenFolder_Click(sender As Object, e As EventArgs) Handles BtnEd2kOpenFolder.Click
+        Try
+            Dim Target = If(String.IsNullOrWhiteSpace(TextEd2kSaveFile.Text), "", Path.GetDirectoryName(TextEd2kSaveFile.Text.Trim))
+            If String.IsNullOrWhiteSpace(Target) Then Target = ModBtDownload.BtDefaultSaveDirectory(P2PEngine.Ed2k)
+            Directory.CreateDirectory(Target)
+            Process.Start("explorer.exe", Target)
+        Catch ex As Exception
+            Hint("打开目录失败：" & ex.Message, HintType.Red)
+        End Try
+    End Sub
+
+    Private Sub TextEd2kLink_PreviewDrop(sender As Object, e As DragEventArgs)
+        If e.Data IsNot Nothing AndAlso e.Data.GetDataPresent(DataFormats.FileDrop) Then
+            Dim Files = TryCast(e.Data.GetData(DataFormats.FileDrop), String())
+            If Files IsNot Nothing AndAlso Files.Length > 0 Then
+                Dim First = Files(0)
+                If First.StartsWith("ed2k://", StringComparison.OrdinalIgnoreCase) Then
+                    TextEd2kLink.Text = First
+                ElseIf File.Exists(First) Then
+                    Try
+                        Dim Content = File.ReadAllText(First, Encoding.UTF8)
+                        Dim Match = System.Text.RegularExpressions.Regex.Match(Content, "ed2k://\|file\|[^\r\n|]+\|\d+\|[0-9a-fA-F]{32}\|/", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+                        If Match.Success Then TextEd2kLink.Text = Match.Value
+                    Catch
+                    End Try
+                End If
                 e.Handled = True
             End If
         End If

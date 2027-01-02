@@ -6,10 +6,10 @@
     PanScroll="PanBack">
     <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
         <StackPanel Margin="25,10,25,25" Name="PanMain">
-            <local:MyCard Margin="0,15,0,15" Title="NatApp · 隧道 authtoken 直连（拓展增强）">
+            <local:MyCard Margin="0,15,0,15" Title="NatApp · 闭源拓展">
                 <StackPanel Margin="20,44,18,20">
                     <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.75" Margin="0,0,0,10"
-                               Text="填写隧道 authtoken 即可直接启动（本地端口在 natapp.cn 隧道配置中设置），客户端由启动器首次使用时自动下载。下方的闭源联网拓展仅用于增强账户隧道管理，未安装也不影响基本联机。" />
+                               Text="本页由闭源拓展 com.tyw.frp.natapp 提供，启动器不内置 NatApp 客户端与本地隧道。请先在「设置 → 拓展」中联网安装并启用该拓展；安装后 NatApp 分类才会出现在 FRP 页面中。" />
                     <Grid Margin="0,0,0,10" Height="28">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="90" />
@@ -30,7 +30,6 @@
                                Text="令牌输入框在失焦时自动以圆点隐藏，点击输入框即可编辑。" />
                     <Grid Margin="0,0,0,10" Height="30">
                         <TextBlock x:Name="LabExtStatus" Text="拓展状态：检测中……" VerticalAlignment="Center" FontSize="13" />
-                        <local:MyButton x:Name="BtnLoadExt" MinWidth="150" Text="联网加载拓展" Padding="13,0" HorizontalAlignment="Right" />
                     </Grid>
                     <Grid Margin="0,8,0,0" Height="32">
                         <local:MyButton x:Name="BtnSave" MinWidth="110" Text="保存配置" Padding="13,0" HorizontalAlignment="Left" ColorType="Highlight" />
