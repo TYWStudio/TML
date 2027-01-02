@@ -36,7 +36,7 @@ Public Module ModToolClean
         End Get
     End Property
 
-    Private Shared Function CollectFiles(RelativeDir As String, ParamArray Patterns As String()) As List(Of String)
+    Private Function CollectFiles(RelativeDir As String, ParamArray Patterns As String()) As List(Of String)
         Dim Result As New List(Of String)
         Dim Dir As String = Path.Combine(ToolRoot, RelativeDir)
         If Not Directory.Exists(Dir) Then Return Result
@@ -105,7 +105,7 @@ Public Module ModToolClean
     End Function
 
     ''' <summary>判断某个工具文件是否正在被执行（避免删除运行中的 exe 失败）。</summary>
-    Private Shared Function ToolCleanIsRunning(FilePath As String, ProcessNames As IEnumerable(Of String)) As Boolean
+    Private Function ToolCleanIsRunning(FilePath As String, ProcessNames As IEnumerable(Of String)) As Boolean
         For Each Name In ProcessNames
             Dim Processes As Process() = Nothing
             Try
