@@ -1,0 +1,30 @@
+<local:MyPageRight x:Class="PageOtherErrorLog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:PCL"
+    PanScroll="PanBack">
+    <local:MyScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="PanBack">
+        <StackPanel x:Name="PanMain" Margin="25,10">
+            <local:MyCard Margin="0,15" Title="错误日志">
+                <StackPanel Margin="25,40,25,15">
+                    <TextBlock Text="这里保存了本机自动上报的错误日志与服务端分发的完整错误编号。点击编号或「复制错误编号」即可复制完整编号，反馈时贴上编号方便服务端快速定位；编号只由服务端生成，客户端不会自行编造。"
+                               TextWrapping="Wrap" Opacity="0.6" FontSize="12" Margin="0,0,0,12" />
+                    <Grid Height="35">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <local:MyButton x:Name="BtnRefresh" Text="刷新" MinWidth="100" Height="35" Padding="13,0" Margin="0,0,10,0" />
+                        <local:MyButton x:Name="BtnCopyLatest" Text="复制最近编号" MinWidth="130" Height="35" Padding="13,0" Margin="0,0,10,0" Grid.Column="1" ColorType="Highlight" />
+                        <local:MyButton x:Name="BtnOpenFolder" Text="打开日志目录" MinWidth="130" Height="35" Padding="13,0" Margin="0,0,10,0" Grid.Column="2" />
+                        <local:MyButton x:Name="BtnClear" Text="清空记录" MinWidth="100" Height="35" Padding="13,0" Grid.Column="3" />
+                    </Grid>
+                    <TextBlock x:Name="LabSummary" Text="正在读取错误日志……" TextWrapping="Wrap" FontSize="12" Opacity="0.75" Margin="0,10,0,0" />
+                </StackPanel>
+            </local:MyCard>
+            <StackPanel x:Name="PanLogs" Margin="0,0,0,15" />
+        </StackPanel>
+    </local:MyScrollViewer>
+</local:MyPageRight>

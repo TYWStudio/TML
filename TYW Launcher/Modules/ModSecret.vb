@@ -801,6 +801,88 @@ Friend Module ModSecret
         End Try
     End Function
 
+    ''' <summary>本地错误日志归档目录（启动器目录\logs\error\），保存每条错误上报的完整编号与详情，供「更多 → 错误日志」查看与复制。</summary>
+    Friend ReadOnly Property ErrorHistoryFolder As String
+        Get
+            Return IO.Path.GetDirectoryName(PathExe) & "\logs\error\"
+        End Get
+    End Property
+
+    ''' <summary>把已组装好的上报内容归档到本地错误日志，便于事后查看和复制完整编号；最多保留 200 条。</summary>
+    Private Sub SaveErrorHistory(Report As String, ReportId As String)
+        Try
+            If Not IO.Directory.Exists(ErrorHistoryFolder) Then IO.Directory.CreateDirectory(ErrorHistoryFolder)
+            Dim Tag = If(String.IsNullOrEmpty(ReportId), "pending", ReportId.Replace(":", "-").Replace("/", "-").Replace("\", "-"))
+            Dim FileName = "error-" & DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") & "-" & Tag & "-" & Guid.NewGuid().ToString("N").Substring(0, 6) & ".log"
+            IO.File.WriteAllText(ErrorHistoryFolder & FileName, Report, New Text.UTF8Encoding(False))
+            Dim Files = IO.Directory.GetFiles(ErrorHistoryFolder, "error-*.log")
+            Array.Sort(Files, StringComparer.OrdinalIgnoreCase)
+            For i = 0 To Files.Length - 201
+                Try
+                    IO.File.Delete(Files(i))
+                Catch
+                End Try
+            Next
+        Catch
+        End Try
+    End Sub
+
+    ''' <summary>离线补报拿到正式编号后，同步更新本地归档里的编号行，避免历史里残留占位符。</summary>
+    Private Sub SyncErrorHistoryId(FinalContent As String)
+        Try
+            If Not FinalContent.Contains(ReportIdToken) OrElse Not IO.Directory.Exists(ErrorHistoryFolder) Then Return
+            Dim Prefix = FinalContent.Substring(0, Math.Min(40, FinalContent.Length))
+            For Each F In IO.Directory.GetFiles(ErrorHistoryFolder, "error-*.log")
+                Try
+                    Dim Old = IO.File.ReadAllText(F, Text.Encoding.UTF8)
+                    If Old.StartsWith(Prefix, StringComparison.Ordinal) Then
+                        IO.File.WriteAllText(F, FinalContent, New Text.UTF8Encoding(False))
+                    End If
+                Catch
+                End Try
+            Next
+        Catch
+        End Try
+    End Sub
+
+    ''' <summary>读取本地错误日志归档（按时间倒序），供「更多 → 错误日志」展示和复制编号。</summary>
+    Friend Function GetErrorHistory() As List(Of ErrorLogEntry)
+        Dim Result As New List(Of ErrorLogEntry)()
+        Try
+            If Not IO.Directory.Exists(ErrorHistoryFolder) Then Return Result
+            Dim Files = IO.Directory.GetFiles(ErrorHistoryFolder, "error-*.log")
+            Array.Sort(Files, StringComparer.OrdinalIgnoreCase)
+            For i = Files.Length - 1 To 0 Step -1
+                Dim Content As String = ""
+                Try
+                    Content = IO.File.ReadAllText(Files(i), Text.Encoding.UTF8)
+                Catch
+                    Continue For
+                End Try
+                If String.IsNullOrWhiteSpace(Content) Then Continue For
+                Dim Entry As New ErrorLogEntry With {.Content = Content, .FilePath = Files(i)}
+                Dim Lines = Content.Split(New String() {vbCrLf, vbLf}, StringSplitOptions.None)
+                For Each Line In Lines
+                    If Line.StartsWith("时间：") Then
+                        Entry.TimeText = Line.Substring(3).Trim()
+                    ElseIf Line.StartsWith("上报编号：") Then
+                        Dim Found = Line.Substring(5).Trim()
+                        Entry.Id = If(Found = ReportIdToken, "", Found)
+                    ElseIf Line.StartsWith("版本：") Then
+                        Entry.VersionText = Line.Substring(3).Trim()
+                    ElseIf Entry.Title = "" Then
+                        Dim Pos = Line.IndexOf("｜编号 ", StringComparison.Ordinal)
+                        If Pos > 0 Then Entry.Title = Line.Substring(0, Pos).Trim()
+                    End If
+                Next
+                If Entry.Title = "" Then Entry.Title = "错误上报"
+                Result.Add(Entry)
+            Next
+        Catch
+        End Try
+        Return Result
+    End Function
+
     ''' <summary>
     ''' 向服务端申请一个随机上报编号（GET /reportid?ident=设备码）。
     ''' 编号只由服务端生成并记录到 ReportIds.txt，返回空字符串表示服务端暂不可达。
@@ -897,7 +979,11 @@ Friend Module ModSecret
                         FinalContent = ApplyReportId(Content, ReportId)
                     End If
                     If TryPostReport(FinalContent) Then
-                        Try : IO.File.Delete(F) : Catch : End Try
+                        SyncErrorHistoryId(FinalContent)
+                        Try
+                            IO.File.Delete(F)
+                        Catch
+                        End Try
                         Sent += 1
                     Else
                         Exit For '还是连不上，保留剩余记录等下次
@@ -982,6 +1068,8 @@ Friend Module ModSecret
                 If(DetailText, "")
             '★ 先落盘：即使进程随后崩溃或断网也不会丢
             SavePendingReport(Report)
+            '同时归档到本地错误日志，随时可在「更多 → 错误日志」查看并复制完整编号
+            SaveErrorHistory(Report, ReportId)
             RunInNewThread(AddressOf FlushPendingReports, "TYW Launcher 上报")
         Catch
         End Try
@@ -1280,3 +1368,13 @@ Friend Module ModSecret
 #End Region
 
 End Module
+
+''' <summary>一条本地错误日志归档（完整上报编号 + 上报内容），供「更多 → 错误日志」展示与复制。</summary>
+Public Class ErrorLogEntry
+    Public Property Id As String = ""
+    Public Property TimeText As String = ""
+    Public Property VersionText As String = ""
+    Public Property Title As String = ""
+    Public Property Content As String = ""
+    Public Property FilePath As String = ""
+End Class

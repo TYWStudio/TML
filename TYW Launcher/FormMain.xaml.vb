@@ -1208,6 +1208,7 @@ Public Class FormMain
         OtherHelp = 0
         OtherAbout = 1
         OtherTest = 2
+        OtherErrorLog = 3
         InstanceOverall = 0
         InstanceSetup = 1
         InstanceModify = 2

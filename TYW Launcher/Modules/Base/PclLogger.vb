@@ -28,6 +28,9 @@
         '完整回显服务端分发的上报编号（不截断、不省略）
         Dim IdLine As String = ReportIdLine()
         Dim ErrorId = LastReportId
+        Dim CopyBtn As String = If(String.IsNullOrEmpty(ErrorId), "", "复制错误编号")
+        Dim CopyAction As Action = Nothing
+        If Not String.IsNullOrEmpty(ErrorId) Then CopyAction = Sub() PageOtherErrorLog.CopyErrorId(ErrorId)
         Select Case Behavior
             Case LogBehavior.None
                 '啥也不干
@@ -37,13 +40,13 @@
                 Hint(BriefText, HintType.Red, False)
                 If Not String.IsNullOrEmpty(ErrorId) Then Hint("错误上报编号：" & ErrorId, HintType.Red, False)
             Case LogBehavior.Alert
-                MyMsgBox(DetailText & IdLine, "错误", IsWarn:=True)
+                MyMsgBox(DetailText & IdLine, "错误", IsWarn:=True, Button2:=CopyBtn, Button2Action:=CopyAction)
             Case LogBehavior.AlertThenFeedback
                 '错误已自动上报，这里只告知用户并完整显示编号，不需要手动点“反馈”提交
                 If PageSetupSystem.IsLauncherNewest Then
-                    MyMsgBox(DetailText & IdLine & vbCrLf & vbCrLf & "此问题已自动上报到服务端，不需要你手动反馈。", "错误", IsWarn:=True)
+                    MyMsgBox(DetailText & IdLine & vbCrLf & vbCrLf & "此问题已自动上报到服务端，不需要你手动反馈。", "错误", IsWarn:=True, Button2:=CopyBtn, Button2Action:=CopyAction)
                 Else
-                    MyMsgBox(DetailText & IdLine & vbCrLf & vbCrLf & "此问题已自动上报到服务端。" & vbCrLf & "将 TYW Launcher 更新至最新版或许可以解决这个问题……", "错误", IsWarn:=True)
+                    MyMsgBox(DetailText & IdLine & vbCrLf & vbCrLf & "此问题已自动上报到服务端。" & vbCrLf & "将 TYW Launcher 更新至最新版或许可以解决这个问题……", "错误", IsWarn:=True, Button2:=CopyBtn, Button2Action:=CopyAction)
                 End If
             Case LogBehavior.AlertThenCrash
                 Static FirstTrigger As Boolean = True
