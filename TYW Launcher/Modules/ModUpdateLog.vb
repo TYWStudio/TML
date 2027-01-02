@@ -7,6 +7,18 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 287 '1.1.69 正式版
+                Return ("1.1.69", New String() {
+                    "修复百宝箱 BT 种子下载「BT 下载内核 RPC 启动超时」：修正 aria2 JSON-RPC 方法名（点号），并强制本机回环 RPC 绕过系统代理",
+                    "BT 下载内核启动失败时附带 aria2c 输出诊断，并去重错误提示，避免同一错误重复弹窗",
+                    "错误上报弹窗与红色提示现在会完整显示服务端分发的错误上报编号（如 2D30-CA8C-B6DD），不再需要去服务端记录里查"})
+            Case 288 '1.1.69 快照版
+                Return ("1.1.69 快照版", New String() {
+                    "与正式版同步：修复 BT 下载 RPC 启动超时、完整显示错误上报编号"})
+            Case 289 '1.1.69 内测版
+                Return ("1.1.69 内测版", New String() {
+                    "与正式版同源：验证 aria2 RPC 握手与错误编号回显",
+                    "内测版不提供自动更新"})
             Case 284 '1.1.68 正式版
                 Return ("1.1.68", New String() {
                     "百宝箱「文件下载」新增 BT 种子下载：支持本地 .torrent 文件、拖入种子、magnet 磁力链接与 http(s) 种子链接，可自定义保存目录并实时查看进度与速度",

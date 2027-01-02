@@ -25,6 +25,9 @@
             '自动上报（服务端存入 User-Errors）。先落盘再发送，断网时缓存到本地，联网后自动补报
             ReportErrorToServer(DetailText)
         End If
+        '完整回显服务端分发的上报编号（不截断、不省略）
+        Dim IdLine As String = ReportIdLine()
+        Dim ErrorId = LastReportId
         Select Case Behavior
             Case LogBehavior.None
                 '啥也不干
@@ -32,25 +35,26 @@
                 If BuildType = BuildTypes.Debug OrElse ModeDebug Then Hint("[调试模式] " & BriefText, HintType.Blue, False)
             Case LogBehavior.Toast
                 Hint(BriefText, HintType.Red, False)
+                If Not String.IsNullOrEmpty(ErrorId) Then Hint("错误上报编号：" & ErrorId, HintType.Red, False)
             Case LogBehavior.Alert
-                MyMsgBox(DetailText, "错误", IsWarn:=True)
+                MyMsgBox(DetailText & IdLine, "错误", IsWarn:=True)
             Case LogBehavior.AlertThenFeedback
-                '错误已自动上报，这里只告知用户，不需要手动点“反馈”提交
+                '错误已自动上报，这里只告知用户并完整显示编号，不需要手动点“反馈”提交
                 If PageSetupSystem.IsLauncherNewest Then
-                    MyMsgBox(DetailText & vbCrLf & vbCrLf & "此问题已自动上报到服务端，不需要你手动反馈。", "错误", IsWarn:=True)
+                    MyMsgBox(DetailText & IdLine & vbCrLf & vbCrLf & "此问题已自动上报到服务端，不需要你手动反馈。", "错误", IsWarn:=True)
                 Else
-                    MyMsgBox(DetailText & vbCrLf & vbCrLf & "此问题已自动上报到服务端。" & vbCrLf & "将 TYW Launcher 更新至最新版或许可以解决这个问题……", "错误", IsWarn:=True)
+                    MyMsgBox(DetailText & IdLine & vbCrLf & vbCrLf & "此问题已自动上报到服务端。" & vbCrLf & "将 TYW Launcher 更新至最新版或许可以解决这个问题……", "错误", IsWarn:=True)
                 End If
             Case LogBehavior.AlertThenCrash
                 Static FirstTrigger As Boolean = True
                 If FirstTrigger Then
                     '首次触发
                     FirstTrigger = False
-                    '错误已自动上报，这里只告知用户
+                    '错误已自动上报，这里只告知用户并完整显示编号
                     If PageSetupSystem.IsLauncherNewest Then
-                        MsgBox(DetailText & vbCrLf & vbCrLf & "此问题已自动上报到服务端，不需要你手动反馈。程序即将关闭。", MsgBoxStyle.Critical, "错误")
+                        MsgBox(DetailText & IdLine & vbCrLf & vbCrLf & "此问题已自动上报到服务端，不需要你手动反馈。程序即将关闭。", MsgBoxStyle.Critical, "错误")
                     Else
-                        MsgBox(DetailText & vbCrLf & vbCrLf & "此问题已自动上报到服务端。" & vbCrLf & "将 TYW Launcher 更新至最新版或许可以解决这个问题……", MsgBoxStyle.Critical, "错误")
+                        MsgBox(DetailText & IdLine & vbCrLf & vbCrLf & "此问题已自动上报到服务端。" & vbCrLf & "将 TYW Launcher 更新至最新版或许可以解决这个问题……", MsgBoxStyle.Critical, "错误")
                     End If
                 Else
                     '多次触发，直接使程序崩溃（这通常代表着在其他线程循环触发严重异常）

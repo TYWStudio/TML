@@ -744,6 +744,23 @@ Friend Module ModSecret
 
     '上报缓存的锁：避免多线程同时补报造成重复发送
     Private ReadOnly ReportLock As New Object
+    Private ReadOnly ReportIdLock As New Object
+    Private CurrentReportId As String = ""
+
+    ''' <summary>最近一次由服务端分发的上报编号（完整原样保存，供错误弹窗与提示显示）；离线时为空。</summary>
+    Friend ReadOnly Property LastReportId As String
+        Get
+            SyncLock ReportIdLock
+                Return CurrentReportId
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>供错误弹窗附加显示的完整上报编号行；未领取到编号时返回空字符串。</summary>
+    Friend Function ReportIdLine() As String
+        Dim Id = LastReportId
+        Return If(String.IsNullOrEmpty(Id), "", vbCrLf & vbCrLf & "错误上报编号：" & Id)
+    End Function
 
     ''' <summary>上报标题/编号行里的占位符；真实编号在发送前由服务端分发并替换，离线时也不会由客户端自造编号。</summary>
     Private Const ReportIdToken As String = "{TYW_REPORT_ID}"
@@ -788,13 +805,14 @@ Friend Module ModSecret
     ''' 向服务端申请一个随机上报编号（GET /reportid?ident=设备码）。
     ''' 编号只由服务端生成并记录到 ReportIds.txt，返回空字符串表示服务端暂不可达。
     ''' </summary>
-    Friend Function FetchServerReportId() As String
+    Friend Function FetchServerReportId(Optional TimeoutMs As Integer = 8000) As String
         If IsPreBuild OrElse String.IsNullOrWhiteSpace(ServerAddress) Then Return ""
         Try
             '直接用轻量 HttpWebRequest，不走 ServerRequest：避免网络失败时的日志再次触发上报（递归）
             Dim Req As System.Net.HttpWebRequest = CType(System.Net.WebRequest.Create(ServerAddress & "reportid?ident=" & Uri.EscapeDataString(DeviceCode)), System.Net.HttpWebRequest)
             Req.Method = "GET"
-            Req.Timeout = 8000
+            Req.Timeout = TimeoutMs
+            Req.ReadWriteTimeout = TimeoutMs
             Dim Raw As String
             Using Resp = Req.GetResponse()
                 Using Reader As New System.IO.StreamReader(Resp.GetResponseStream(), System.Text.Encoding.UTF8)
@@ -804,7 +822,12 @@ Friend Module ModSecret
             Dim Json As Newtonsoft.Json.Linq.JObject = Newtonsoft.Json.Linq.JObject.Parse(Raw)
             If Json("ok") IsNot Nothing AndAlso CBool(Json("ok")) AndAlso Json("id") IsNot Nothing Then
                 Dim Id As String = Json("id").ToString().Trim()
-                If Id <> "" Then Return Id
+                If Id <> "" Then
+                    SyncLock ReportIdLock
+                        CurrentReportId = Id
+                    End SyncLock
+                    Return Id
+                End If
             End If
         Catch
             '连不上服务端时保留缓存，等联网后再补报，绝不在客户端自造编号
@@ -866,11 +889,14 @@ Friend Module ModSecret
                         Try : IO.File.Delete(F) : Catch : End Try
                         Continue For
                     End If
-                    '每条上报都先向服务端申请随机编号，写进 txt 标题再发送；
-                    '服务端连不上就保留缓存，不会用客户端自造的编号发上去
-                    Dim ReportId As String = FetchServerReportId()
-                    If ReportId = "" Then Exit For
-                    If TryPostReport(ApplyReportId(Content, ReportId)) Then
+                    '旧缓存（含编号占位符）才需要向服务端补领编号；已带正式编号的直接发送，避免重复编号
+                    Dim FinalContent As String = Content
+                    If Content.Contains(ReportIdToken) Then
+                        Dim ReportId As String = FetchServerReportId()
+                        If ReportId = "" Then Exit For
+                        FinalContent = ApplyReportId(Content, ReportId)
+                    End If
+                    If TryPostReport(FinalContent) Then
                         Try : IO.File.Delete(F) : Catch : End Try
                         Sent += 1
                     Else
@@ -940,15 +966,18 @@ Friend Module ModSecret
             If IsUpdateWaitingRestart Then Return
             '没配置服务端（开源离线版）：不落盘、不发请求，避免缓存目录无限堆积
             If String.IsNullOrWhiteSpace(ServerAddress) Then Return
-            '编号占位符在真正发送时由服务端分发替换（离线缓存也不会自造编号）
+            '即时向服务端领取本次上报的完整随机编号，便于在错误弹窗中完整回显；
+            '服务端暂不可达时保留占位符，等联网补报时再领取，绝不在客户端自造编号
+            Dim ReportId As String = FetchServerReportId(3000)
+            Dim IdToken As String = If(String.IsNullOrEmpty(ReportId), ReportIdToken, ReportId)
             Dim Report As String =
-                Title & "｜编号 " & ReportIdToken & vbCrLf &
+                Title & "｜编号 " & IdToken & vbCrLf &
                 "平台：" & PlatformDisplay() & vbCrLf &
                 "时间：" & DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") & vbCrLf &
                 "版本：" & VersionBaseName & "（版本码 " & VersionCode & "）" & vbCrLf &
                 "版本类型：" & BuildTypeDisplay & "（" & ChannelName & "通道）" & vbCrLf &
                 "设备码：" & DeviceCode & vbCrLf &
-                "上报编号：" & ReportIdToken & vbCrLf &
+                "上报编号：" & IdToken & vbCrLf &
                 New String("="c, 48) & vbCrLf &
                 If(DetailText, "")
             '★ 先落盘：即使进程随后崩溃或断网也不会丢

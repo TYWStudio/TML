@@ -73,6 +73,15 @@ Module ModBtDownload
     Private RpcSecret As String = ""
     Private StateCallback As Action(Of BtTaskState) = Nothing
     Private SessionLock As New Object()
+    Private Aria2LastError As String = ""
+
+    Private Sub OnAria2Error(sender As Object, e As DataReceivedEventArgs)
+        If String.IsNullOrWhiteSpace(e.Data) Then Return
+        SyncLock SessionLock
+            Aria2LastError &= e.Data.Trim() & vbCrLf
+            If Aria2LastError.Length > 1500 Then Aria2LastError = Aria2LastError.Substring(Aria2LastError.Length - 1500)
+        End SyncLock
+    End Sub
 
     Private ReadOnly Property WorkFolder As String
         Get
@@ -378,6 +387,8 @@ Module ModBtDownload
         Req.ReadWriteTimeout = TimeoutMs
         Req.ContentType = "application/json; charset=utf-8"
         Req.Headers(HttpRequestHeader.CacheControl) = "no-cache"
+        '本机回环 RPC 绝不能走系统代理，否则代理异常会表现为启动超时
+        Req.Proxy = GlobalProxySelection.GetEmptyWebProxy()
         Req.ContentLength = Bytes.Length
         Using Stream = Req.GetRequestStream()
             Stream.Write(Bytes, 0, Bytes.Length)
@@ -413,6 +424,14 @@ Module ModBtDownload
         Return Arr
     End Function
 
+    Private Function BtAria2ErrorDetail() As String
+        Dim Text = ""
+        SyncLock SessionLock
+            Text = Aria2LastError.Trim()
+        End SyncLock
+        Return If(String.IsNullOrEmpty(Text), "", "（aria2c 输出：" & Text & "）")
+    End Function
+
     Private Sub BtEmitState(State As BtTaskState)
         SyncLock SessionLock
             CurrentState = State
@@ -438,7 +457,7 @@ Module ModBtDownload
     ''' <summary>启动一个 BT 下载任务。Source 可以是本地 .torrent 文件、magnet 链接或 http(s) 链接。</summary>
     Public Function BtStartDownload(Source As String, Optional SaveDir As String = "", Optional OnState As Action(Of BtTaskState) = Nothing) As Boolean
         Dim CleanSource = If(Source, "").Trim()
-        If String.IsNullOrWhiteSpace(CleanSource) Then Throw New Exception("请输入种子文件路径或下载链接")
+        If String.IsNullOrWhiteSpace(CleanSource) Then Throw New ArgumentException("请输入种子文件路径或下载链接")
         If String.IsNullOrWhiteSpace(SaveDir) Then SaveDir = BtDefaultSaveDirectory()
         If Not SaveDir.EndsWith("\", StringComparison.Ordinal) Then SaveDir &= "\"
         Directory.CreateDirectory(SaveDir)
@@ -447,10 +466,10 @@ Module ModBtDownload
         Dim IsMagnet = CleanSource.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase)
         Dim IsHttp = CleanSource.StartsWith("http://", StringComparison.OrdinalIgnoreCase) OrElse CleanSource.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
         If Not IsFile AndAlso Not IsMagnet AndAlso Not IsHttp Then
-            Throw New Exception("仅支持本地 .torrent 文件、magnet 磁力链接或 http(s) 种子/文件链接")
+            Throw New ArgumentException("仅支持本地 .torrent 文件、magnet 磁力链接或 http(s) 种子/文件链接")
         End If
         If IsFile AndAlso New FileInfo(CleanSource).Length > 50 * 1024 * 1024 Then
-            Throw New Exception("种子文件超过 50 MB，请确认文件是否正确")
+            Throw New ArgumentException("种子文件超过 50 MB，请确认文件是否正确")
         End If
 
         Dim Init As BtTaskState = Nothing
@@ -463,6 +482,7 @@ Module ModBtDownload
             CurrentProcess = Nothing
             RpcPort = 0
             RpcSecret = ""
+            Aria2LastError = ""
             StateCallback = OnState
             Init = New BtTaskState With {
                 .Name = If(IsFile, Path.GetFileName(CleanSource), If(IsMagnet, "磁力链接任务", CleanSource.Split("?"c)(0).Split("/"c).Last())),
@@ -531,19 +551,22 @@ Module ModBtDownload
                 .WorkingDirectory = SaveDir,
                 .UseShellExecute = False,
                 .CreateNoWindow = True,
+                .RedirectStandardError = True,
                 .WindowStyle = ProcessWindowStyle.Hidden}
             Proc = Process.Start(Psi)
             If Proc Is Nothing Then Throw New Exception("无法启动 aria2c 进程")
+            AddHandler Proc.ErrorDataReceived, AddressOf OnAria2Error
+            Proc.BeginErrorReadLine()
             SyncLock SessionLock
                 CurrentProcess = Proc
             End SyncLock
 
             '等待 RPC 服务就绪
             Dim Ready As Boolean = False
-            For I As Integer = 1 To 40
-                If Proc.HasExited Then Throw New Exception("BT 内核进程意外退出（代码 " & Proc.ExitCode & "）")
+            For I As Integer = 1 To 60
+                If Proc.HasExited Then Throw New Exception("BT 内核进程意外退出（代码 " & Proc.ExitCode & "）" & BtAria2ErrorDetail())
                 Try
-                    Dim Ver = BtRpc("aria2/getVersion", New JArray("token:" & RpcSecret), 1500)
+                    Dim Ver = BtRpc("aria2.getVersion", New JArray("token:" & RpcSecret), 1500)
                     If Ver IsNot Nothing Then
                         Ready = True
                         Exit For
@@ -552,18 +575,18 @@ Module ModBtDownload
                     Thread.Sleep(250)
                 End Try
             Next
-            If Not Ready Then Throw New Exception("BT 下载内核 RPC 启动超时")
+            If Not Ready Then Throw New Exception("BT 下载内核 RPC 启动超时" & BtAria2ErrorDetail())
 
             Dim AddParams As JArray
             If IsFile Then
                 Dim TorrentBytes = File.ReadAllBytes(Source)
                 AddParams = BtRpcParams(Convert.ToBase64String(TorrentBytes))
-                CurrentGid = BtJStr(BtRpc("aria2/addTorrent", AddParams), "gid")
+                CurrentGid = BtJStr(BtRpc("aria2.addTorrent", AddParams), "gid")
             Else
                 Dim UriList As New JArray()
                 UriList.Add(Source)
                 AddParams = BtRpcParams(UriList)
-                CurrentGid = BtJStr(BtRpc("aria2/addUri", AddParams), "gid")
+                CurrentGid = BtJStr(BtRpc("aria2.addUri", AddParams), "gid")
             End If
             If String.IsNullOrEmpty(CurrentGid) Then Throw New Exception("aria2 未返回任务 GID")
 
@@ -578,7 +601,7 @@ Module ModBtDownload
                 If Proc.HasExited AndAlso String.IsNullOrEmpty(CurrentGid) Then Exit While
                 Dim Info As JToken = Nothing
                 Try
-                    Info = BtRpc("aria2/tellStatus", BtRpcParams(CurrentGid, Fields), 4000)
+                    Info = BtRpc("aria2.tellStatus", BtRpcParams(CurrentGid, Fields), 4000)
                 Catch ex As Exception
                     If Proc.HasExited Then Throw New Exception("BT 内核已退出：" & ex.Message)
                     Continue While
@@ -626,7 +649,7 @@ Module ModBtDownload
                         State.StatusText = "下载失败"
                         State.Detail = If(String.IsNullOrWhiteSpace(State.ErrorMessage), "aria2 报告错误", State.ErrorMessage)
                         BtEmitState(State)
-                        Hint("BT 下载失败：" & State.Detail, HintType.Red)
+                        Logger.Error(New Exception(State.Detail), "BT 下载失败")
                         BtShutdownRpc()
                         Return
                     Case "removed"
@@ -650,7 +673,6 @@ Module ModBtDownload
                 State.Detail = ex.Message
                 BtEmitState(State)
             End If
-            Hint("BT 下载失败：" & ex.Message, HintType.Red)
             BtShutdownRpc()
         Finally
             Try
@@ -667,7 +689,7 @@ Module ModBtDownload
         Dim State = CurrentState
         Try
             If Not String.IsNullOrEmpty(Gid) AndAlso RpcPort > 0 Then
-                Try : BtRpc("aria2/forceRemove", BtRpcParams(Gid), 2000) : Catch : End Try
+                Try : BtRpc("aria2.forceRemove", BtRpcParams(Gid), 2000) : Catch : End Try
             End If
         Catch
         End Try
@@ -683,7 +705,7 @@ Module ModBtDownload
     Private Sub BtShutdownRpc()
         Try
             If RpcPort > 0 AndAlso Not String.IsNullOrEmpty(RpcSecret) Then
-                BtRpc("aria2/shutdown", New JArray("token:" & RpcSecret), 1500)
+                BtRpc("aria2.shutdown", New JArray("token:" & RpcSecret), 1500)
             End If
         Catch
         End Try

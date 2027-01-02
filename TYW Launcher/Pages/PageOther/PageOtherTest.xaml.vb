@@ -334,8 +334,9 @@
         Try
             Dim Started As Boolean = ModBtDownload.BtStartDownload(Source, TextBtSaveDir.Text.Trim, AddressOf OnBtState)
             If Not Started Then Hint("已有 BT 任务正在下载，请先停止当前任务。", HintType.Blue)
+        Catch ex As ArgumentException
+            MyMsgBox(ex.Message, "BT 种子下载")
         Catch ex As Exception
-            MyMsgBox("无法开始 BT 下载：" & ex.Message, "BT 种子下载")
             Logger.Error(ex, "启动 BT 下载失败")
         End Try
     End Sub
