@@ -85,7 +85,14 @@ jobs:
       # 每个通道分别编译 x64 与 x86：OutputPath 必须带架构，否则后编的会覆盖前一个。
       # 命令行属性优先级高于工程文件里的 PropertyGroup，所以能覆盖 PlatformTarget。
       - name: Build ${{ matrix.configuration }} ${{ matrix.arch }}
-        run: msbuild "TYW Launcher\TYW Launcher.vbproj" /restore /t:Build /p:Configuration=${{ matrix.configuration }} /p:PlatformTarget=${{ matrix.arch }} /p:Prefer32Bit=false /p:OutputPath=bin\${{ matrix.configuration }}\${{ matrix.arch }}\ /m /nologo /v:m
+        shell: pwsh
+        run: |
+          msbuild "TYW Launcher\TYW Launcher.vbproj" /restore /t:Build /p:Configuration=${{ matrix.configuration }} /p:PlatformTarget=${{ matrix.arch }} /p:Prefer32Bit=false /p:OutputPath=bin\${{ matrix.configuration }}\${{ matrix.arch }}\ /m /nologo /v:m 2>&1 | Tee-Object -FilePath build.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content build.log | Where-Object { $_ -match 'error ' } | Select-Object -First 30 | ForEach-Object { Write-Output "::error::$_" }
+            exit $code
+          }
 
       # 服务端地址已经在编译期注入 exe（ModSecret.vb 的 BuiltInServerAddress）。
       # 产物里只有 exe，不再附带任何 server.txt；想换服务端用「设置 → 启动器 → 服务端地址」
