@@ -128,9 +128,8 @@ Public Class PageOtherLeft
         FrmOtherHelp.SearchBox.Text = ""
     End Sub
 
-    '打开网页
-    Private Sub TryFeedback(sender As Object, e As RouteEventArgs) Handles ItemFeedback.Changed
-        If Not ItemFeedback.Checked Then Return
+    '打开网页（反馈、投票为动作项，不参与单选组与页面编号）
+    Private Sub TryFeedback(sender As Object, e As MouseButtonEventArgs) Handles ItemFeedback.Click
         TryFeedback()
         e.Handled = True
     End Sub
@@ -146,8 +145,7 @@ Public Class PageOtherLeft
             Feedback(False, False)
         End If
     End Sub
-    Private Sub TryVote(sender As Object, e As RouteEventArgs) Handles ItemVote.Changed
-        If Not ItemVote.Checked Then Return
+    Private Sub TryVote(sender As Object, e As MouseButtonEventArgs) Handles ItemVote.Click
         TryVote()
         e.Handled = True
     End Sub

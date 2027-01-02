@@ -7,6 +7,15 @@ Module ModUpdateLog
     ''' <summary>当前版本内置的更新日志。没有登记的版本返回空列表，不会弹出空窗口。</summary>
     Friend Function GetUpdateLog(Code As Integer) As (Version As String, Items As String())
         Select Case Code
+            Case 305 '1.1.75 正式版
+                Return ("1.1.75", New String() {
+                    "修复「更多」侧栏中「反馈」与「错误日志」共用页面编号导致的误切换，反馈与新功能投票改为独立的动作项，不再影响错误日志页面选中状态"})
+            Case 306 '1.1.75 快照版
+                Return ("1.1.75 快照版", New String() {
+                    "与正式版同步：修复「更多」侧栏反馈项与错误日志项的编号冲突"})
+            Case 307 '1.1.75 内测版
+                Return ("1.1.75 内测版", New String() {
+                    "与正式版同源：验证「更多」侧栏页面选中与反馈动作互不干扰"})
             Case 302 '1.1.74 正式版
                 Return ("1.1.74", New String() {
                     "服务端错误报告改为直接以错误编号命名（如 991B-86C1-4228.txt），便于按编号检索",
