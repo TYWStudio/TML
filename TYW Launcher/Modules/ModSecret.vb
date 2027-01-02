@@ -817,11 +817,11 @@ Friend Module ModSecret
         If String.IsNullOrEmpty(Content) OrElse ReportId = "" Then Return Content
         If Content.Contains(ReportIdToken) Then Return Content.Replace(ReportIdToken, ReportId)
         If Content.Contains("｜编号 " & ReportId) Then Return Content
-        Dim Break As Integer = Content.IndexOf(vbCrLf, StringComparison.Ordinal)
-        If Break < 0 Then Break = Content.IndexOf(vbLf, StringComparison.Ordinal)
-        If Break < 0 Then Return Content.TrimEnd & "｜编号 " & ReportId
-        Return Content.Substring(0, Break).TrimEnd & "｜编号 " & ReportId & vbCrLf &
-               "上报编号：" & ReportId & Content.Substring(Break)
+        Dim LineBreak As Integer = Content.IndexOf(vbCrLf, StringComparison.Ordinal)
+        If LineBreak < 0 Then LineBreak = Content.IndexOf(vbLf, StringComparison.Ordinal)
+        If LineBreak < 0 Then Return Content.TrimEnd & "｜编号 " & ReportId
+        Return Content.Substring(0, LineBreak).TrimEnd & "｜编号 " & ReportId & vbCrLf &
+               "上报编号：" & ReportId & Content.Substring(LineBreak)
     End Function
 
     '同步发送一条上报，返回是否成功
