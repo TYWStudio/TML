@@ -394,7 +394,10 @@ Public Module ModFrp
             Catch ex As Exception
                 LastErr = ex
                 Logger.Warn(ex, $"下载 {FrpProviderName(Provider)} frpc 失败：{Url}")
-                Try : If File.Exists(Temp) Then File.Delete(Temp) : Catch : End Try
+                Try
+                    If File.Exists(Temp) Then File.Delete(Temp)
+                Catch
+                End Try
             End Try
         Next
         'NatApp 官方客户端需要隧道 authtoken 才能拉取，服务端未镜像时回退官方一键脚本
